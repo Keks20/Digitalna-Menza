@@ -7,7 +7,7 @@
  *         admin_dnevnik.php?akcija=kartica&q=Marko   – filter po vrsti akcije i pretraga
  *         admin_dnevnik.php?...&strana=2             – sledećih 30
  *
- *   akcija  – '' (sve) | prijava | kartica | kategorija | cene | obavestenje | zaduzenja
+ *   akcija  – '' (sve) | prijava | kartica | kategorija | cene | jelovnik | obavestenje | zaduzenja
  *   q       – deo opisa ili imena zaposlenog
  *
  * Stranica samo prikazuje: zapisi se ne menjaju i ne brišu. Upisuju ih stranice na kojima se akcija dešava

@@ -11,7 +11,8 @@
  *
  * Bon se pravi samo za obrok kojeg student još ima u ovom mesecu (vidi src/Bon.php) i na koji njegova
  * kategorija ima pravo. Student koji je prebačen u kategoriju "Kragujevac" (samo ručak) ne dobija bon za
- * ranije kupljene doručke i večere – kasa ih ne izdaje, a novac za njih mu se refundira.
+ * ranije kupljene doručke i večere – kasa ih ne izdaje. Novac se ne vraća: kao i svi neiskorišćeni obroci,
+ * i ti obroci ističu poslednjeg dana meseca.
  *
  * Prikaz dobija:
  *   $student          Student
@@ -20,7 +21,7 @@
  *   $vaziDo           string         npr. '30.11.2026.' (poslednji dan meseca)
  *   $obroci           array          po tipu: [['tip_obroka_id' => 2, 'naziv' => 'Ručak', 'kupljeno' => 10, 'iskorisceno' => 3, 'preostalo' => 7,
  *                                    'dozvoljen' => true (false = kategorija studenta nema pravo na taj obrok)], ...]
- *   $zaRefundaciju    int            koliko preostalih obroka student više ne može da iskoristi (čekaju refundaciju)
+ *   $neiskoristivo    int            koliko preostalih obroka student više ne može da iskoristi zbog kategorije (ističu krajem meseca)
  *   $ukupnoKupljeno   int            zbir za ceo mesec (npr. "21 od 30")
  *   $ukupnoPreostalo  int
  *   $izabraniTip      int|null       id tipa obroka za koji je bon (null = nijednog obroka nema)
@@ -42,11 +43,11 @@ $kupljeniRepo = new KupljeniObrokRepository();
 $student = (new StudentRepository())->read($studentId);
 
 $obroci = $kupljeniRepo->stanjeZaMesec($karticaId, $mesec);
-$zaRefundaciju = 0;
+$neiskoristivo = 0;
 foreach ($obroci as &$obrok) {
     $obrok['dozvoljen'] = $student->smeDaKupi((int)$obrok['tip_obroka_id']);
     if (!$obrok['dozvoljen']) {
-        $zaRefundaciju += (int)$obrok['preostalo'];
+        $neiskoristivo += (int)$obrok['preostalo'];
     }
 }
 unset($obrok);

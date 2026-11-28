@@ -77,6 +77,9 @@ class Kasa
     public function proveri(int $karticaId, int $tipObrokaId, ?int $vreme = null): array
     {
         $vreme = $vreme ?? time();
+        if (!$this->postojiTipObroka($tipObrokaId)) {
+            return ['ishod' => 'odbijeno', 'razlog' => 'Nepoznata vrsta obroka.'];
+        }
         $podaci = $this->podaciZaProveru($karticaId, $tipObrokaId, $vreme, false);
 
         if ($podaci === null) {
@@ -92,6 +95,9 @@ class Kasa
     public function izdaj(int $karticaId, int $tipObrokaId, int $menzaId, int $kasirId, ?int $vreme = null): array
     {
         $vreme = $vreme ?? time();
+        if (!$this->postojiTipObroka($tipObrokaId)) {
+            return ['ishod' => 'odbijeno', 'razlog' => 'Nepoznata vrsta obroka.'];
+        }
 
         $this->conn->begin_transaction();
         try {
@@ -153,6 +159,14 @@ class Kasa
     }
 
     // -----------------------------------------------------------------
+
+    private function postojiTipObroka(int $tipObrokaId): bool
+    {
+        $stmt = $this->conn->prepare('SELECT 1 FROM tipovi_obroka WHERE id = ?');
+        $stmt->bind_param('i', $tipObrokaId);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_row() !== null;
+    }
 
     /** Sve što treba za odluku, u jednom prolazu; uz $zakljucaj red kartice ostaje zaključan do kraja transakcije */
     private function podaciZaProveru(int $karticaId, int $tipObrokaId, int $vreme, bool $zakljucaj): ?array
@@ -234,7 +248,7 @@ class Kasa
         if (!$p['ima_pravo']) {
             return $rezultat + ['ishod' => 'odbijeno',
                 'razlog' => 'Student živi u Kragujevcu i ima pravo samo na ručak.'
-                    . ($preostalo > 0 ? ' Ranije kupljeni obroci ove vrste biće mu refundirani.' : '')];
+                    . ($preostalo > 0 ? ' Ranije kupljeni obroci ove vrste ne važe.' : '')];
         }
 
         $sat = date('H:i:s', $vreme);

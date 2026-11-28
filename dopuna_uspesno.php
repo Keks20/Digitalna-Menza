@@ -41,6 +41,9 @@ if ($zaduzenjeId !== null) {
     try {
         (new TransakcijaRepository())->platiStanarinu($karticaId, $studentId, $zaduzenjeId);
         Poruka::postavi('success', 'Uplata od ' . Format::novac($uplata->iznos) . ' je stigla i stanarina je plaćena.');
+    } catch (mysqli_sql_exception $e) {
+        // Greška baze je i RuntimeException, pa se hvata prva – njen tekst nije za studenta
+        Poruka::postavi('danger', 'Uplata je stigla na karticu, ali stanarina trenutno nije plaćena. Pokušaj ponovo na strani Smeštaj.');
     } catch (RuntimeException $e) {
         Poruka::postavi('danger', 'Uplata je stigla na karticu, ali stanarina nije plaćena: ' . $e->getMessage());
     }

@@ -167,7 +167,8 @@ class SmestajRepository extends BaseRepository
 
         if (($filter['pretraga'] ?? '') !== '') {
             // Broj kartice se traži samo po ciframa ("0012 3456" -> "00123456"); bez cifara se ne traži po kartici
-            $tekst = '%' . $filter['pretraga'] . '%';
+            // % i _ iz unosa se traže kao obični znaci, a ne kao džokeri u LIKE
+            $tekst = '%' . addcslashes($filter['pretraga'], '\\%_') . '%';
             $cifre = preg_replace('/\D/', '', $filter['pretraga']);
             $sql .= ' AND (CONCAT(st.ime, \' \', st.prezime) LIKE ? OR st.broj_indeksa LIKE ?'
                   . ($cifre !== '' ? ' OR k.broj_kartice LIKE ?' : '') . ')';

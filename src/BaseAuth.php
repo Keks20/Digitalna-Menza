@@ -35,9 +35,12 @@ abstract class BaseAuth
         if (session_status() === PHP_SESSION_NONE) {
             // Kolačić sesije: JavaScript ga ne vidi (HttpOnly), ne šalje se uz zahteve sa drugih sajtova
             // osim običnog klika na link (SameSite=Lax), a preko HTTPS-a ide samo šifrovano (Secure)
+            // Kolačić važi samo za folder sajta (npr. /menza/), ne i za druge sajtove na istom serveru.
+            // Sve stranice su u korenu projekta, pa je folder stranice ujedno i folder sajta.
+            $folderSajta = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';
             session_set_cookie_params([
                 'lifetime' => 0,
-                'path' => '/',
+                'path' => $folderSajta,
                 'httponly' => true,
                 'samesite' => 'Lax',
                 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',

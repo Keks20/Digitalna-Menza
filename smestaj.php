@@ -65,11 +65,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'plati
                 . Format::novac($zaduzenje->iznos) . '.');
             header('Location: smestaj.php');
             exit;
+        } catch (mysqli_sql_exception $e) {
+            // Greška baze je i RuntimeException, pa se hvata prva – njen tekst nije za studenta
+            $greske[] = 'Plaćanje trenutno nije uspelo. Pokušaj ponovo za par minuta.';
         } catch (RuntimeException $e) {
             // Poruke iz platiStanarinu() su pisane za studenta (nema novca, blokirana kartica...)
             $greske[] = $e->getMessage();
-        } catch (mysqli_sql_exception $e) {
-            $greske[] = 'Plaćanje trenutno nije uspelo. Pokušaj ponovo za par minuta.';
         }
     } else {
         // IPS: dopuna kartice za iznos stanarine, pa se stanarina plaća čim uplata stigne (dopuna_uspesno.php)

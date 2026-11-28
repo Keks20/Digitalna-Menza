@@ -10,6 +10,7 @@
  *   kopiraj  – kopira jela iz prethodnog dana u izabrani dan, kao nacrt
  *   cene     – menja cene obroka (važe odmah; već kupljeni obroci zadržavaju staru cenu);
  *              promena se upisuje u dnevnik akcija (admin_dnevnik.php)
+ * Čuvanje, objava i kopiranje jelovnika se takođe upisuju u dnevnik (akcija 'jelovnik').
  * Posle uspešnog čuvanja radi se preusmeravanje na isti dan (Post/Redirect/Get),
  * pa osvežavanje stranice ne šalje formu ponovo.
  *
@@ -150,6 +151,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (empty($greske)) {
             $jelovnikRepo->sacuvajDan($izabranaMenzaId, $izabraniDan, $zaCuvanje, $objavi);
+            $ishod = $brojJela === 0 ? 'obrisan' : ($objavi ? 'objavljen' : 'sačuvan kao nacrt');
+            (new AdminDnevnikRepository())->upisi($admin, 'jelovnik', 'Jelovnik za ' . Format::datum($izabraniDan)
+                . ' (' . $izabranaMenza['naziv'] . ') ' . $ishod . ', ' . $brojJela . ' ' . Format::mnozina($brojJela, 'jelo', 'jela', 'jela') . '.');
             if ($brojJela === 0) {
                 Poruka::postavi('success', 'Jelovnik za ' . Format::datum($izabraniDan) . ' je obrisan.');
             } elseif ($objavi) {
@@ -178,6 +182,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             $jelovnikRepo->sacuvajDan($izabranaMenzaId, $izabraniDan, $stavke, false);
+            (new AdminDnevnikRepository())->upisi($admin, 'jelovnik', 'Jelovnik od ' . Format::datum($juce) . ' kopiran u '
+                . Format::datum($izabraniDan) . ' (' . $izabranaMenza['naziv'] . ') kao nacrt.');
             Poruka::postavi('success', 'Jela od ' . Format::datum($juce) . ' su kopirana kao nacrt – proveri ih pa objavi.');
         }
         header('Location: ' . $nazad);

@@ -119,6 +119,45 @@
   min-width: 128px;
   text-align: right;
   font-size: 16px;
+  white-space: nowrap;
+}
+
+/* Uži računar (992–1199 px): kao na telefonu – obrok u prvom redu, brojač i iznos ispod njega */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .buy-info {
+    flex: 1 1 calc(100% - 64px);
+    min-width: 0;
+  }
+
+  .stepper {
+    margin-left: 64px;
+  }
+
+  .buy-amount {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Širi računar: obrok, brojač i iznos uvek u jednom redu (na ~1280 px iznos je padao ispod naziva);
+   tekst o obroku se prelama, a ne ostali delovi reda */
+@media (min-width: 1200px) {
+  .buy-row {
+    flex-wrap: nowrap !important;
+  }
+
+  .buy-info {
+    min-width: 0;
+  }
+
+  .stepper {
+    flex-shrink: 0;
+  }
+
+  .buy-amount {
+    min-width: 104px;
+    flex-shrink: 0;
+  }
 }
 
 /* Pregled kupovine */

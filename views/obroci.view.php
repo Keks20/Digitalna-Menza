@@ -97,7 +97,7 @@ foreach ($obroci as $o) {
               <span class="tint-box tint-box-lg tint-blue mx-auto"><?php echo ikonica('qr'); ?></span>
               <?php if (!$izabraniDozvoljen): ?>
                 <p class="empty-title">„<?php echo htmlspecialchars($nazivIzabranog); ?>" više ne možeš da iskoristiš</p>
-                <p class="empty-text">Tvoja kategorija (<?php echo htmlspecialchars($student->nazivKategorije()); ?>) ima pravo samo na ručak. Novac za preostale obroke ove vrste biće ti refundiran.</p>
+                <p class="empty-text">Tvoja kategorija (<?php echo htmlspecialchars($student->nazivKategorije()); ?>) ima pravo samo na ručak. Neiskorišćeni obroci ove vrste ističu poslednjeg dana meseca i novac se ne vraća.</p>
               <?php elseif ($ukupnoKupljeno === 0): ?>
                 <p class="empty-title">Nemaš kupljene obroke za <?php echo htmlspecialchars($nazivMeseca); ?></p>
                 <p class="empty-text">Kad kupiš obroke, ovde se pojavljuje QR bon koji pokazuješ na kasi.</p>
@@ -124,7 +124,7 @@ foreach ($obroci as $o) {
               <span class="tint-box <?php echo $iz['boja']; ?>"><?php echo ikonica($iz['ikonica']); ?></span>
               <div class="flex-fill">
                 <div class="d-flex justify-content-between">
-                  <span class="left-name"><?php echo htmlspecialchars($o['naziv']); ?><?php if (!$o['dozvoljen'] && $o['preostalo'] > 0): ?> <span class="tag tag-orange">Za refundaciju</span><?php endif; ?></span>
+                  <span class="left-name"><?php echo htmlspecialchars($o['naziv']); ?><?php if (!$o['dozvoljen'] && $o['preostalo'] > 0): ?> <span class="tag tag-orange">Ne važi</span><?php endif; ?></span>
                   <strong><?php echo (int)$o['preostalo']; ?> / <?php echo (int)$o['kupljeno']; ?></strong>
                 </div>
                 <div class="progress left-progress" role="progressbar" aria-label="<?php echo htmlspecialchars($o['naziv']); ?>"
@@ -137,12 +137,12 @@ foreach ($obroci as $o) {
           <?php if (empty($obroci)): ?>
             <p class="message-text mb-0">Još nema kupljenih obroka.</p>
           <?php endif; ?>
-          <?php if ($zaRefundaciju > 0): ?>
+          <?php if ($neiskoristivo > 0): ?>
             <div class="note-box mt-3">
               <?php echo ikonica('info'); ?>
               <p>
-                <?php echo (int)$zaRefundaciju; ?> <?php echo Format::mnozina($zaRefundaciju, 'obrok', 'obroka', 'obroka'); ?> više ne možeš da iskoristiš, jer tvoja kategorija
-                ima pravo samo na ručak. Novac za njih biće ti refundiran.
+                <?php echo (int)$neiskoristivo; ?> <?php echo Format::mnozina($neiskoristivo, 'obrok', 'obroka', 'obroka'); ?> više ne možeš da iskoristiš, jer tvoja kategorija
+                ima pravo samo na ručak. Ističu poslednjeg dana meseca, kao i svi neiskorišćeni obroci.
               </p>
             </div>
           <?php endif; ?>

@@ -41,11 +41,12 @@ if (!$auth->validateCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
         $kuda = $refundacija->nacin === 'ips_qr' ? 'na račun sa kog je poslata IPS uplata' : 'na platnu karticu kojom je uplaćeno';
         Poruka::postavi('success', 'Uplata je refundirana: ' . Format::novac(abs($refundacija->iznos))
             . ' je skinuto sa studentske kartice i vraća se ' . $kuda . '.');
+    } catch (mysqli_sql_exception $e) {
+        // Greška baze je i RuntimeException, pa se hvata prva – njen tekst nije za studenta
+        Poruka::postavi('danger', 'Refundacija trenutno nije uspela. Pokušaj ponovo za par minuta.');
     } catch (RuntimeException $e) {
         // Poruke iz refundirajUplatu() su pisane za studenta (istekao rok, novac potrošen, blokirana kartica)
         Poruka::postavi('danger', $e->getMessage());
-    } catch (mysqli_sql_exception $e) {
-        Poruka::postavi('danger', 'Refundacija trenutno nije uspela. Pokušaj ponovo za par minuta.');
     }
 }
 

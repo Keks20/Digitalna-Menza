@@ -18,6 +18,7 @@ class AdminDnevnikRepository extends BaseRepository
         'kartica' => 'Kartica',
         'kategorija' => 'Kategorija',
         'cene' => 'Cene',
+        'jelovnik' => 'Jelovnik',
         'obavestenje' => 'Obaveštenje',
         'zaduzenja' => 'Zaduženja',
     ];
