@@ -16,7 +16,10 @@
  *
  * Ime, indeks, ustanova i kategorija se ne menjaju ovde – njih vodi Studentski centar (admin_studenti.php).
  * Profilna slika se čuva u uploads/profilne/ pod nasumičnim imenom; tip se proverava po sadržaju fajla,
- * a ne po nazivu ili tipu koji pošalje pregledač.
+ * a ne po nazivu ili tipu koji pošalje pregledač. Pre slanja student u pregledaču bira kvadratni isečak
+ * (js/profilna_slika.js); bez JavaScript-a se šalje izabrani fajl kao i ranije.
+ * Sa uključenim GD-om server sliku iseca na kvadrat, smanjuje na 256 × 256 i snima kao JPG (src/ProfilnaSlika.php);
+ * bez GD-a prihvata samo kvadratnu sliku do 1024 × 1024 piksela.
  *
  * Prikaz dobija:
  *   $student        Student      ime, prezime, broj_indeksa, ustanova, email, telefon, putanjaSlike(), inicijali(),
@@ -27,6 +30,7 @@
  *   $greske         array        ['kontakt' => string[], 'lozinka' => string[], 'slika' => string[]] – greške po formi
  *   $najmanjeLozinka int         najmanja dužina nove lozinke (8)
  *   $najviseSlikaMb int          najveća veličina slike u MB (2)
+ *   $samoKvadratna  int          0 = server sam iseca i smanjuje (GD), inače najveća strana kvadratne slike (1024)
  *   $poruka         array|null   ['tip' => 'success'|'danger', 'tekst' => '...']
  *   $csrfToken      string
  */
@@ -36,6 +40,7 @@ require_once __DIR__ . '/src/KarticaRepository.php';
 require_once __DIR__ . '/src/SmestajRepository.php';
 require_once __DIR__ . '/src/Poruka.php';
 require_once __DIR__ . '/src/Format.php';
+require_once __DIR__ . '/src/ProfilnaSlika.php';
 
 const NAJMANJE_LOZINKA = 8;
 const NAJVISE_LOZINKA = 72;                  // bcrypt ne gleda znakove posle 72. bajta
@@ -172,15 +177,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $greske['slika'][] = 'Slika mora biti JPG, PNG ili WebP.';
             } elseif ($dimenzije[0] > NAJVISE_SLIKA_PIKSELA || $dimenzije[1] > NAJVISE_SLIKA_PIKSELA) {
                 $greske['slika'][] = 'Slika je prevelika – najviše ' . NAJVISE_SLIKA_PIKSELA . ' × ' . NAJVISE_SLIKA_PIKSELA . ' piksela.';
+            } elseif (!ProfilnaSlika::gdUkljucen() && ($greskaKvadrat = ProfilnaSlika::greskaBezGd($dimenzije[0], $dimenzije[1])) !== '') {
+                $greske['slika'][] = $greskaKvadrat;
             }
         }
 
         if (empty($greske['slika'])) {
-            $naziv = bin2hex(random_bytes(16)) . '.' . $nastavak;
             if (!is_dir($folderSlika)) {
                 mkdir($folderSlika, 0755, true);
             }
-            if (move_uploaded_file($fajl['tmp_name'], $folderSlika . $naziv)) {
+            // Sa GD-om se čuva nova, smanjena slika (uvek JPG), a bez njega proveren originalni fajl
+            if (ProfilnaSlika::gdUkljucen()) {
+                $naziv = bin2hex(random_bytes(16)) . '.jpg';
+                $sacuvano = ProfilnaSlika::smanji($fajl['tmp_name'], $tip, $folderSlika . $naziv);
+            } else {
+                $naziv = bin2hex(random_bytes(16)) . '.' . $nastavak;
+                $sacuvano = move_uploaded_file($fajl['tmp_name'], $folderSlika . $naziv);
+            }
+            if ($sacuvano) {
                 $studentRepo->postaviSliku($studentId, $naziv);
                 obrisiFajlSlike($folderSlika, $student->slika);
                 Poruka::postavi('success', 'Profilna slika je postavljena.');
@@ -206,6 +220,7 @@ $kartica = $karticaRepo->read($karticaId);
 $ugovor = (new SmestajRepository())->ugovorStudenta($studentId);
 $najmanjeLozinka = NAJMANJE_LOZINKA;
 $najviseSlikaMb = (int)(NAJVISE_SLIKA_BAJTOVA / 1024 / 1024);
+$samoKvadratna = ProfilnaSlika::gdUkljucen() ? 0 : ProfilnaSlika::NAJVISE_BEZ_GD;
 $poruka = Poruka::uzmi();
 $csrfToken = $auth->generateCsrfToken();
 

@@ -14,6 +14,8 @@ require __DIR__ . '/delovi/meni.php';
 
 /** Bootstrap klasa za polje koje ima grešku */
 $klasaPolja = fn(string $polje) => isset($greskePolja[$polje]) ? ' is-invalid' : '';
+/** aria-invalid za polje koje ima grešku (tekst greške je u aria-describedby) */
+$ariaPolja = fn(string $polje) => isset($greskePolja[$polje]) ? ' aria-invalid="true"' : '';
 ?>
   <main class="app-main app-main-wide">
 
@@ -48,26 +50,26 @@ $klasaPolja = fn(string $polje) => isset($greskePolja[$polje]) ? ' is-invalid' :
             <label for="brojKartice" class="form-label">Broj kartice</label>
             <input type="text" inputmode="numeric" autocomplete="cc-number" class="form-control app-input<?php echo $klasaPolja('broj'); ?>"
                    id="brojKartice" name="broj_kartice" maxlength="23" placeholder="4242 4242 4242 4242"
-                   aria-describedby="greskaBroj" />
+                   aria-describedby="greskaBroj"<?php echo $ariaPolja('broj'); ?> />
             <div class="invalid-feedback" id="greskaBroj"><?php echo htmlspecialchars($greskePolja['broj'] ?? ''); ?></div>
 
             <label for="imeNaKartici" class="form-label mt-3">Ime i prezime na kartici</label>
             <input type="text" autocomplete="cc-name" class="form-control app-input<?php echo $klasaPolja('ime'); ?>"
                    id="imeNaKartici" name="ime_na_kartici" value="<?php echo htmlspecialchars($imeNaKartici); ?>"
-                   placeholder="kao što piše na kartici" aria-describedby="greskaIme" />
+                   placeholder="kao što piše na kartici" aria-describedby="greskaIme"<?php echo $ariaPolja('ime'); ?> />
             <div class="invalid-feedback" id="greskaIme"><?php echo htmlspecialchars($greskePolja['ime'] ?? ''); ?></div>
 
             <div class="row g-3 mt-0">
               <div class="col-6">
                 <label for="istek" class="form-label">Datum isteka</label>
                 <input type="text" inputmode="numeric" autocomplete="cc-exp" class="form-control app-input<?php echo $klasaPolja('istek'); ?>"
-                       id="istek" name="istek" maxlength="5" placeholder="MM/GG" aria-describedby="greskaIstek" />
+                       id="istek" name="istek" maxlength="5" placeholder="MM/GG" aria-describedby="greskaIstek"<?php echo $ariaPolja('istek'); ?> />
                 <div class="invalid-feedback" id="greskaIstek"><?php echo htmlspecialchars($greskePolja['istek'] ?? ''); ?></div>
               </div>
               <div class="col-6">
                 <label for="cvc" class="form-label">CVC</label>
                 <input type="password" inputmode="numeric" autocomplete="cc-csc" class="form-control app-input<?php echo $klasaPolja('cvc'); ?>"
-                       id="cvc" name="cvc" maxlength="3" placeholder="•••" aria-describedby="greskaCvc" />
+                       id="cvc" name="cvc" maxlength="3" placeholder="•••" aria-describedby="greskaCvc"<?php echo $ariaPolja('cvc'); ?> />
                 <div class="invalid-feedback" id="greskaCvc"><?php echo htmlspecialchars($greskePolja['cvc'] ?? ''); ?></div>
               </div>
             </div>

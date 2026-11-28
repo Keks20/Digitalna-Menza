@@ -31,7 +31,8 @@ $period = Format::datum($od) . ' – ' . Format::datum($do);
 $prvaNaStrani = $ukupno === 0 ? 0 : ($strana - 1) * $poStrani + 1;
 $poslednjaNaStrani = ($strana - 1) * $poStrani + count($transakcije);
 ?>
-  <main class="app-main app-main-wide">
+  <!-- U načinu za štampu prozor za štampu se otvara sam (js/zajednicko.js) -->
+  <main class="app-main app-main-wide"<?php echo $stampa ? ' data-stampaj-odmah' : ''; ?>>
 
     <header class="page-header d-flex justify-content-between align-items-start gap-3">
       <div>
@@ -62,7 +63,7 @@ $poslednjaNaStrani = ($strana - 1) * $poStrani + count($transakcije);
       <div class="panel print-bar d-flex flex-wrap align-items-center gap-2 mb-3 mb-lg-4 no-print">
         <p class="mb-0 me-auto">U prozoru za štampu izaberi <strong>„Sačuvaj kao PDF"</strong>.</p>
         <a href="<?php echo htmlspecialchars(istorijaUrl()); ?>" class="btn btn-app btn-app-outline"><?php echo ikonica('levo'); ?> Nazad</a>
-        <button type="button" class="btn btn-primary btn-app" onclick="window.print()"><?php echo ikonica('preuzmi'); ?> Sačuvaj kao PDF</button>
+        <button type="button" class="btn btn-primary btn-app" data-stampaj><?php echo ikonica('preuzmi'); ?> Sačuvaj kao PDF</button>
       </div>
     <?php else: ?>
       <!-- FILTER: tip, period i izvoz -->
@@ -147,7 +148,7 @@ $poslednjaNaStrani = ($strana - 1) * $poStrani + count($transakcije);
               <?php elseif (isset($refundabilne[$t->id])): ?>
                 <!-- Uplata mlađa od sat vremena, posle koje ništa nije plaćeno -->
                 <form method="post" action="refundacija.php" class="tx-refund no-print"
-                      onsubmit="return confirm('Refundirati ovu uplatu? Iznos će biti skinut sa studentske kartice.');">
+                      data-potvrda="Refundirati ovu uplatu? Iznos će biti skinut sa studentske kartice.">
                   <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
                   <input type="hidden" name="id" value="<?php echo (int)$t->id; ?>" />
                   <input type="hidden" name="nazad" value="istorija" />
@@ -205,10 +206,4 @@ $poslednjaNaStrani = ($strana - 1) * $poStrani + count($transakcije);
     </section>
 
   </main>
-<?php if ($stampa): ?>
-  <script>
-    // Prozor za štampu se otvara sam čim se strana učita
-    window.addEventListener('load', function () { window.print(); });
-  </script>
-<?php endif; ?>
 <?php require __DIR__ . '/delovi/podnozje.php'; ?>

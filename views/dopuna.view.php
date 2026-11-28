@@ -7,6 +7,7 @@
  */
 $naslovStrane = 'Dopuna kartice';
 $aktivnaStrana = 'dopuna.php';
+$skripte = ['js/dopuna.js'];   // pregled uplate
 $stilovi = ['css/dopuna.css'];
 require __DIR__ . '/delovi/zaglavlje.php';
 require __DIR__ . '/delovi/meni.php';
@@ -46,7 +47,7 @@ $naciniPlacanja = [
       </div>
     <?php endif; ?>
 
-    <form method="post" action="dopuna.php" id="formaDopune">
+    <form method="post" action="dopuna.php" id="formaDopune" data-stanje="<?php echo htmlspecialchars(json_encode((float)$kartica->stanje)); ?>">
       <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
 
       <div class="row g-3 g-lg-4 align-items-start">
@@ -62,7 +63,7 @@ $naciniPlacanja = [
                 <label class="amount-btn" for="iznos-<?php echo $ponudjen; ?>"><?php echo number_format($ponudjen, 0, ',', '.'); ?></label>
               <?php endforeach; ?>
               <!-- "Drugi iznos" se bira kad student klikne u polje ispod -->
-              <input type="radio" class="btn-check" name="iznos" id="iznos-drugi" value="drugi"
+              <input type="radio" class="btn-check" name="iznos" id="iznos-drugi" value="drugi" aria-label="Drugi iznos"
                      <?php echo $forma['iznos'] === 'drugi' ? 'checked' : ''; ?> />
             </div>
 
@@ -153,39 +154,4 @@ $naciniPlacanja = [
     </form>
   </main>
 
-  <script>
-    // Pregled uplate se osvežava dok student bira iznos i način (samo prikaz – server sve ponovo proverava)
-    (function () {
-      const stanje = <?php echo json_encode((float)$kartica->stanje); ?>;
-      const forma = document.getElementById('formaDopune');
-      const drugi = document.getElementById('drugiIznos');
-      const novac = (x) => x.toLocaleString('sr-RS', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' RSD';
-
-      function osvezi() {
-        const izabran = forma.querySelector('input[name="iznos"]:checked');
-        let iznos = 0;
-        if (izabran && izabran.value === 'drugi') {
-          iznos = parseInt(drugi.value.replace(/\D/g, ''), 10) || 0;
-        } else if (izabran) {
-          iznos = parseInt(izabran.value, 10);
-        }
-        const nacin = forma.querySelector('input[name="nacin"]:checked');
-        document.getElementById('pregledIznos').textContent = iznos ? novac(iznos) : '–';
-        document.getElementById('pregledNacin').textContent = nacin ? nacin.dataset.naziv : '–';
-        document.getElementById('pregledStanje').textContent = iznos ? novac(stanje + iznos) : '–';
-      }
-
-      // Kucanje u "Drugi iznos" bira tu opciju (gornja dugmad se odznače)
-      ['focus', 'input'].forEach((dogadjaj) => drugi.addEventListener(dogadjaj, () => {
-        document.getElementById('iznos-drugi').checked = true;
-        osvezi();
-      }));
-      // Klik na ponuđeni iznos briše upisani drugi iznos
-      forma.querySelectorAll('input[name="iznos"]:not(#iznos-drugi)').forEach((dugme) => dugme.addEventListener('change', () => {
-        drugi.value = '';
-      }));
-      forma.addEventListener('change', osvezi);
-      osvezi();
-    })();
-  </script>
 <?php require __DIR__ . '/delovi/podnozje.php'; ?>

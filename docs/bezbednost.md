@@ -36,7 +36,7 @@ pa se pravi podaci platnih kartica nigde ne obrađuju.
 | Provera ulaza na serveru | bela lista vrednosti, `ctype_digit`, opsezi, ispravni datumi; cene i iznosi uvek iz baze, nikad iz forme | npr. `kupovina.php`, `admin_jelovnik.php`, `istorija.php` |
 | SQL injection | svi upiti preko `prepare` + `bind_param`; u `LIKE` se `%` i `_` iz unosa escapuju | `src/*Repository.php` |
 | XSS | sve iz baze i od korisnika ide kroz `htmlspecialchars()`; JavaScript ubacuje tekst preko `textContent` | `views/`, `js/` |
-| Profilna slika | najviše 2 MB i 4000 × 4000 px, tip proveren po sadržaju (`finfo`, `getimagesize`), novo nasumično ime fajla; u `uploads/` PHP se ne izvršava i služe se samo slike | `profil.php`, `uploads/.htaccess` |
+| Profilna slika | najviše 2 MB i 4000 × 4000 px, tip proveren po sadržaju (`finfo`, `getimagesize`), novo nasumično ime fajla; sa GD-om se slika iscrtava iznova (256 × 256 JPG), pa se gube skriveni podaci i EXIF (GPS); bez GD-a samo kvadrat do 1024 px; u `uploads/` PHP se ne izvršava i služe se samo slike | `profil.php`, `src/ProfilnaSlika.php`, `uploads/.htaccess` |
 | Kviz | najviše 5 slanja iz jedne sesije za 10 minuta i 20 sa iste adrese za sat; kviz rešen za manje od 10 s se ne prihvata | `kviz.php` |
 
 ## 4. Novac
@@ -64,14 +64,18 @@ pa se pravi podaci platnih kartica nigde ne obrađuju.
 | Mera | Kako radi | Gde |
 | --- | --- | --- |
 | Bezbednosna zaglavlja | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (kamera samo za sajt), `Content-Security-Policy` | `.htaccess` u korenu |
+| CSP bez `'unsafe-inline'` za skripte | skripte se učitavaju samo iz `js/` i sa jsdelivr / cdnjs; u prikazima nema `<script>` blokova ni `onclick` / `onsubmit` / `onchange` – potvrde, štampa i filteri idu preko `data-potvrda`, `data-stampaj`, `data-salje-formu` (`js/zajednicko.js`), a vrednosti iz PHP-a preko `data-` atributa; ubačen `<script>` ili `onerror=` se ne izvršava ni kad bi prošao kroz ispis | `.htaccess`, `js/zajednicko.js`, `views/delovi/podnozje.php` |
+| „Zapamti me“ | pamti se samo broj kartice (kolačić `menza_kartica`, 30 dana, `HttpOnly`, `SameSite=Lax`, `Secure` na HTTPS-u), nikad lozinka ni sesija; prihvata se samo tačno 12 cifara; isticanje sesije posle 20 minuta ostaje | `src/Auth.php`, `login.php` |
 | Strana za greške | korisnik nikad ne vidi PHP grešku ni putanje; greška ide u PHP dnevnik, a prikazuje se `greska.php` (403, 404, 500) | `src/Greske.php`, `greska.php` |
 | Tajne van koda | lozinka baze i ključ za QR bon se na pravom serveru stavljaju u `config.local.php`, koji ne ide na GitHub | `config.sample.php`, `.gitignore` |
 | Dnevnik admin akcija | prijava zaposlenih, blokiranje kartice, promena kategorije, cene, jelovnik, obaveštenja i zaduženja se upisuju (ko, šta, kada, IP); zapisi se ne menjaju i ne brišu | `src/AdminDnevnikRepository.php`, `admin_dnevnik.php` |
 
 ## 7. Poznata ograničenja (prototip)
 
-- CSP još dozvoljava `'unsafe-inline'`, jer neki prikazi imaju skripte i `onclick` / `onsubmit` u samom HTML-u.
-  Sledeći korak bi bio premeštanje tih skripti u `js/` i uklanjanje `'unsafe-inline'`.
+- CSP za stilove (`style-src`) još dozvoljava `'unsafe-inline'`: širine traka napretka (početna, Moji obroci, kasa, admin pregled)
+  i visine stubića grafikona na admin pregledu računaju se u PHP-u i upisuju kao `style="width: …%"`. Skripte ga više nemaju.
+  Rizik je mali (ubačen stil ne izvršava kod); sledeći korak bi bio da te vrednosti postavlja skripta iz `data-` atributa.
+- Biblioteke sa CDN-a (Bootstrap, qrcodejs, jsQR) nemaju `integrity` (SRI) proveru.
 - Sajt na XAMPP-u radi preko HTTP-a; na pravom serveru treba HTTPS (kolačić tada sam dobija `Secure`).
 - Banka i IPS su simulacija – nema pravog povezivanja ni potvrde od banke.
 - Lozinke test naloga su javne (README) i služe samo za probu.

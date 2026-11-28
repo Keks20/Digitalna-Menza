@@ -29,7 +29,7 @@
 
 /* Obrok kojeg više nema u mesecu – dugme je bleđe */
 .btn-choice.is-empty:not(.active) {
-  color: #9aa1b1;
+  color: #6b7385;   /* kontrast 4.8:1 (bilo #9aa1b1 = 2.6:1) */
 }
 
 .bon-qr {

@@ -4,7 +4,8 @@
  *
  * Promenljive koje dobija iz login.php:
  *   $greska       string  poruka o grešci posle neuspešne prijave ('' ako je nema)
- *   $brojKartice  string  broj kartice koji je student upisao (da ne kuca ponovo)
+ *   $brojKartice  string  broj kartice koji je student upisao ili zapamćen na ovom uređaju ("Zapamti me")
+ *   $zapamti      bool    da li je "Zapamti me" štiklirano
  *   $csrfToken    string  skriveno polje csrf_token u formi
  */
 $naslovStrane = 'Prijava';
@@ -103,10 +104,11 @@ require __DIR__ . '/delovi/zaglavlje.php';
 
             <div class="form-row-options d-flex justify-content-between align-items-center">
               <div class="form-check mb-0">
-                <input class="form-check-input" type="checkbox" id="remember" name="zapamti" />
+                <input class="form-check-input" type="checkbox" id="remember" name="zapamti" value="1"<?php echo $zapamti ? ' checked' : ''; ?> aria-describedby="rememberHint" />
                 <label class="form-check-label" for="remember">Zapamti me</label>
+                <span class="visually-hidden" id="rememberHint">Pamti se samo broj kartice na ovom uređaju, 30 dana.</span>
               </div>
-              <a href="#" class="link">Zaboravljena lozinka?</a>
+              <button type="button" class="link link-button" data-bs-toggle="modal" data-bs-target="#zaboravljenaLozinka">Zaboravljena lozinka?</button>
             </div>
 
             <button type="submit" class="btn btn-primary btn-login w-100 d-flex align-items-center justify-content-center gap-2">
@@ -124,15 +126,31 @@ require __DIR__ . '/delovi/zaglavlje.php';
               Lozinku dobijaš na šalteru SC-a.
             </p>
           </div>
-
-          <!-- Kviz o aplikaciji je otvoren i bez prijave -->
-          <p class="text-center mt-3 mb-0">
-            <a href="kviz.php" class="link">Proveri koliko znaš o Digitalnoj menzi – reši kviz</a>
-          </p>
         </div>
       </section>
 
     </div>
   </main>
+
+  <!-- Zaboravljena lozinka: samo uputstvo, lozinku daje šalter SC-a -->
+  <div class="modal fade" id="zaboravljenaLozinka" tabindex="-1" aria-labelledby="zaboravljenaLozinkaNaslov" aria-describedby="zaboravljenaLozinkaTekst" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content login-modal">
+        <div class="modal-header">
+          <h2 class="modal-title" id="zaboravljenaLozinkaNaslov">Zaboravljena lozinka</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zatvori"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-0" id="zaboravljenaLozinkaTekst">
+            Novu lozinku dobijaš na šalteru Studentskog centra, uz indeks ili ličnu kartu.
+            Kad se prijaviš, lozinku možeš da promeniš na stranici Profil.
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary btn-login px-4" data-bs-dismiss="modal">Razumem</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
 <?php require __DIR__ . '/delovi/podnozje.php'; ?>

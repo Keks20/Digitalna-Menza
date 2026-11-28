@@ -18,7 +18,8 @@
  * prebivaliste (van_kragujevca | kragujevac), csrf_token i ista skrivena polja filtera.
  * Kategorija određuje cenu obroka (samofinansiranje = trostruka) i koje obroke student sme da kupi
  * (ko živi u Kragujevcu i nije u domu – samo ručak); pravila su u src/Student.php.
- * Već kupljeni obroci se ne menjaju, nova pravila važe od sledeće kupovine.
+ * Već kupljeni obroci na koje kategorija nema pravo ne mogu da se iskoriste (kasa ih ne izdaje, src/Kasa.php)
+ * i ističu poslednjeg dana meseca; novac se ne vraća.
  *
  * Promena kategorije i blokiranje / odblokiranje kartice se upisuju u dnevnik akcija (admin_dnevnik.php).
  *

@@ -68,6 +68,39 @@
   line-height: 1.45;
 }
 
+/* Isečak profilne slike (js/profilna_slika.js) */
+.photo-crop {
+  margin-top: 14px;
+}
+
+.photo-crop[hidden] {
+  display: none;
+}
+
+.photo-crop-canvas {
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  background: #e9edf3;
+  cursor: grab;
+  touch-action: none;
+}
+
+.photo-crop-canvas.is-dragging {
+  cursor: grabbing;
+}
+
+.photo-crop-canvas:focus-visible {
+  outline: 3px solid rgba(30, 95, 192, 0.45);
+  outline-offset: 3px;
+}
+
+.photo-crop .form-range {
+  max-width: 280px;
+}
+
 @media (max-width: 575.98px) {
   .profile-photo {
     width: 76px;

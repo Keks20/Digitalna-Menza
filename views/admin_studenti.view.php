@@ -9,6 +9,7 @@
  */
 $naslovStrane = 'Studenti';
 $aktivnaStrana = 'admin_studenti.php';
+$skripte = ['js/admin_studenti.js'];   // prozor za kategoriju
 $stilovi = ['css/jelovnik.css', 'css/admin_uplate.css', 'css/admin_studenti.css'];   // .btn-choice, .empty-state, pretraga
 require __DIR__ . '/delovi/zaglavlje.php';
 require __DIR__ . '/delovi/admin_meni.php';
@@ -100,7 +101,7 @@ $ukupnoKartica = array_sum($brojPoStatusu);
               <span class="tag ms-0 <?php echo $blokirana ? 'tag-red' : 'tag-green'; ?>"><?php echo $blokirana ? 'Blokirana' : 'Aktivna'; ?></span>
             </div>
             <form method="post" action="admin_studenti.php" class="st-action"
-                  <?php if (!$blokirana): ?>onsubmit="return confirm(<?php echo htmlspecialchars(json_encode('Blokirati karticu za ' . $imePrezime . '? Student više neće moći da se prijavi, dopuni karticu, kupi obroke ni dobije obrok na kasi.')); ?>);"<?php endif; ?>>
+                  <?php if (!$blokirana): ?>data-potvrda="<?php echo htmlspecialchars('Blokirati karticu za ' . $imePrezime . '? Student više neće moći da se prijavi, dopuni karticu, kupi obroke ni dobije obrok na kasi.'); ?>"<?php endif; ?>>
               <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
               <input type="hidden" name="akcija" value="<?php echo $blokirana ? 'odblokiraj' : 'blokiraj'; ?>" />
               <input type="hidden" name="kartica_id" value="<?php echo (int)$s['kartica_id']; ?>" />
@@ -189,7 +190,7 @@ $ukupnoKartica = array_sum($brojPoStatusu);
               <p>
                 Budžet – osnovna cena obroka; samofinansiranje – trostruka cena.
                 Ko živi u Kragujevcu (a nije u domu) može da kupi samo ručak.
-                Već kupljeni obroci ostaju, pravila važe od sledeće kupovine.
+                Već kupljeni obroci na koje kategorija nema pravo ne mogu da se iskoriste i ističu poslednjeg dana meseca.
               </p>
             </div>
           </div>
@@ -203,19 +204,5 @@ $ukupnoKartica = array_sum($brojPoStatusu);
     </div>
   </main>
 
-  <script>
-    // Prozor za kategoriju se puni podacima studenta na čije je dugme kliknuto
-    (function () {
-      const prozor = document.getElementById('prozorKategorija');
-      prozor.addEventListener('show.bs.modal', function (dogadjaj) {
-        const dugme = dogadjaj.relatedTarget;
-        document.getElementById('kategorijaStudentId').value = dugme.dataset.studentId;
-        document.getElementById('kategorijaIme').textContent = dugme.dataset.ime;
-        document.getElementById('kategorijaFinansiranje').value = dugme.dataset.finansiranje;
-        document.getElementById('kategorijaPrebivaliste').value = dugme.dataset.prebivaliste;
-        document.getElementById('kategorijaDom').hidden = dugme.dataset.uDomu !== '1';
-      });
-    })();
-  </script>
 
 <?php require __DIR__ . '/delovi/podnozje.php'; ?>

@@ -80,7 +80,7 @@ if ($uplata->refundirano !== null) {
         <?php if (in_array($uplata->status, ['odbijeno', 'isteklo'], true) || $uplata->refundirano !== null): ?>
           <a href="dopuna.php" class="btn btn-app btn-app-outline btn-app-lg flex-fill"><?php echo $uplata->refundirano !== null ? 'Nova dopuna' : 'Pokušaj ponovo'; ?></a>
         <?php else: ?>
-          <button type="button" class="btn btn-app btn-app-outline btn-app-lg flex-fill" onclick="window.print()">
+          <button type="button" class="btn btn-app btn-app-outline btn-app-lg flex-fill" data-stampaj>
             <?php echo ikonica('preuzmi'); ?> Preuzmi potvrdu (PDF)
           </button>
         <?php endif; ?>
@@ -89,7 +89,7 @@ if ($uplata->refundirano !== null) {
       <?php if ($rokRefundacije !== null): ?>
         <!-- Refundacija: važi sat vremena i gasi se čim se sa kartice nešto plati -->
         <form method="post" action="refundacija.php" class="refund-box text-start mt-4 no-print"
-              onsubmit="return confirm('Refundirati ovu uplatu? Iznos će biti skinut sa studentske kartice.');">
+              data-potvrda="Refundirati ovu uplatu? Iznos će biti skinut sa studentske kartice.">
           <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
           <input type="hidden" name="id" value="<?php echo (int)$uplata->id; ?>" />
           <input type="hidden" name="nazad" value="dopuna" />

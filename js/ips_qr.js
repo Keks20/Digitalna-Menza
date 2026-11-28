@@ -8,5 +8,9 @@
       height: 220,
       correctLevel: QRCode.CorrectLevel.M,
     });
+    // Ime koda je u aria-label elementa #ipsQr
+    mesto.querySelectorAll("img").forEach(function (slika) {
+      slika.alt = "";
+    });
   }
 })();

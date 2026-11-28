@@ -136,7 +136,7 @@
 }
 
 .kviz-odgovor.is-correct .kviz-slovo {
-  background: #2f9e5b;
+  background: #1f7d45;   /* beli tekst: kontrast 5.2:1 (bilo #2f9e5b = 3.4:1) */
   color: #fff;
 }
 
