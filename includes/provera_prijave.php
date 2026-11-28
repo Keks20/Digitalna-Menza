@@ -5,8 +5,9 @@
  * Posle toga su dostupni $auth, $studentId, $karticaId i $zvonce.
  *
  * $zvonce su podaci za zvonce u zaglavlju svake stranice (views/delovi/korisnik.php):
- *   ['neprocitano' => 2,                 broj obaveštenja koja student još nije video
+ *   ['neprocitano' => 2,                 broj obaveštenja koja student još nije video (opšta + lična)
  *    'poruke' => [[naslov, tekst, kreirano, ciljna_grupa, menza, dom, novo], ...],   poslednjih 5, najnovije prvo
+ *    'licna' => [...],                   lična obaveštenja (src/LicnaObavestenja.php), ciljna_grupa = 'licno'
  *    'csrf' => '...']                    token kojim js/zvonce.js javlja da su obaveštenja pročitana
  *
  * Ako je administrator u međuvremenu blokirao karticu (admin_studenti.php), student se odjavljuje
@@ -15,6 +16,8 @@
 require_once __DIR__ . '/../src/Auth.php';
 require_once __DIR__ . '/../src/KarticaRepository.php';
 require_once __DIR__ . '/../src/ObavestenjeRepository.php';
+require_once __DIR__ . '/../src/StudentRepository.php';
+require_once __DIR__ . '/../src/LicnaObavestenja.php';
 
 $auth = new Auth();
 if (!$auth->check()) {
@@ -38,10 +41,13 @@ unset($karticaUSesiji);
 require_once __DIR__ . '/../src/TransakcijaRepository.php';
 (new TransakcijaRepository())->oznaciIstekleUplate();
 
+// Zvonce: opšta obaveštenja (SC, menze, dom) i lična (uplata, stanarina, malo obroka) u jednoj listi
 $obavestenjaZaZvonce = new ObavestenjeRepository();
+$licnaZaZvonce = (new LicnaObavestenja())->zaStudenta((new StudentRepository())->read($studentId), $karticaId);
 $zvonce = [
-    'neprocitano' => $obavestenjaZaZvonce->brojNeprocitanih($studentId),
-    'poruke' => $obavestenjaZaZvonce->zaStudenta($studentId, 5),
+    'neprocitano' => $obavestenjaZaZvonce->brojNeprocitanih($studentId) + LicnaObavestenja::brojNovih($licnaZaZvonce),
+    'poruke' => LicnaObavestenja::spoji($obavestenjaZaZvonce->zaStudenta($studentId, 5), $licnaZaZvonce, 5),
+    'licna' => $licnaZaZvonce,
     'csrf' => $auth->generateCsrfToken(),
 ];
-unset($obavestenjaZaZvonce);
+unset($obavestenjaZaZvonce, $licnaZaZvonce);

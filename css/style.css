@@ -10,7 +10,7 @@
   --blue-hover: #1850a5;
   --blue-dark: #0b2a5b;
   --text: #151c2c;
-  --muted: #6b7385;
+  --muted: #626a7c;     /* kontrast 4.9:1 na pozadini stranice (bilo #6b7385 = 4.3:1) */
   --border: #e2e5ec;
   --bg: #f3f4f8;
   --danger: #c62828;
@@ -232,6 +232,43 @@ form {
   margin-top: -4px;
   margin-bottom: 22px;
   font-size: 14px;
+}
+
+/* Dugme koje izgleda kao link ("Zaboravljena lozinka?" otvara prozor) */
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.link-button:focus-visible {
+  outline: 3px solid rgba(30, 95, 192, 0.35);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Prozor "Zaboravljena lozinka" na prijavi */
+.login-modal {
+  border: 0;
+  border-radius: 14px;
+}
+
+.login-modal .modal-header,
+.login-modal .modal-footer {
+  border-color: #eceff4;
+}
+
+.login-modal .modal-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.login-modal .modal-body {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.55;
 }
 
 .form-check {
@@ -676,7 +713,7 @@ a.btn-bell {
   height: 20px;
   padding: 0 5px;
   border-radius: 10px;
-  background: #e8832a;
+  background: #b8550d;   /* beli broj: kontrast 4.8:1 (bilo #e8832a = 2.7:1) */
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -751,7 +788,7 @@ a.btn-bell {
 
 .bell-meta {
   margin: 4px 0 0;
-  color: #7c8496;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -861,12 +898,12 @@ a.btn-bell {
 
 .tag-green {
   background: #e3f5ea;
-  color: #23884c;
+  color: #1b7a41;   /* kontrast 4.7:1 (bilo #23884c = 3.9:1) */
 }
 
 .tag-orange {
   background: #fdf0e1;
-  color: #d9731c;
+  color: #a8530c;   /* kontrast 4.8:1 (bilo #d9731c = 2.9:1) */
 }
 
 .tag-red {
@@ -934,7 +971,7 @@ a.btn-bell {
 
 .message-meta {
   margin-top: 4px !important;
-  color: #7c8496;
+  color: var(--muted);
   font-size: 12.5px;
 }
 
@@ -962,7 +999,7 @@ a.btn-bell {
 }
 
 .app-input::placeholder {
-  color: #9aa1b1;
+  color: #6b7385;   /* kontrast 4.8:1 (bilo #9aa1b1 = 2.6:1) */
 }
 
 .app-input:focus {
@@ -971,6 +1008,7 @@ a.btn-bell {
 }
 
 .btn-app {
+  --bs-btn-focus-shadow-rgb: 30, 95, 192;   /* vidljiv fokus i na dugmadima sa ivicom */
   --bs-btn-bg: var(--blue);
   --bs-btn-border-color: var(--blue);
   --bs-btn-hover-bg: var(--blue-hover);
@@ -1072,7 +1110,7 @@ a.btn-bell {
 }
 
 .amount-green {
-  color: #23884c;
+  color: #1b7a41;
 }
 
 .amount-red {

@@ -10,21 +10,31 @@
 $naslovStrane = 'Profil';
 $aktivnaStrana = 'profil.php';
 $stilovi = ['css/profil.css'];
+$skripte = ['js/profilna_slika.js'];   // pregled i isečak profilne slike
 require __DIR__ . '/delovi/zaglavlje.php';
 require __DIR__ . '/delovi/meni.php';
 
 $slika = $student->putanjaSlike();
 
-/** Lista grešaka jedne forme */
-$ispisGresaka = function (array $lista): void {
+/** Lista grešaka jedne forme; $id povezuje listu sa poljima forme (aria-describedby) */
+$ispisGresaka = function (array $lista, string $id): void {
     if (empty($lista)) {
         return;
     }
-    echo '<div class="alert app-alert alert-danger mb-3" role="alert">';
+    echo '<div class="alert app-alert alert-danger mb-3" role="alert" id="' . htmlspecialchars($id) . '">';
     foreach ($lista as $g) {
         echo '<div>' . htmlspecialchars($g) . '</div>';
     }
     echo '</div>';
+};
+
+/**
+ * aria-describedby za polje: napomena polja (ako je ima) i lista grešaka forme kad forma ima grešku,
+ * npr. $opisPolja('lozinka', 'greskeLozinka') -> ' aria-describedby="greskeLozinka"'
+ */
+$opisPolja = function (string $forma, string $idGresaka, string $napomena = '') use ($greske): string {
+    $ids = array_filter([$napomena, empty($greske[$forma]) ? '' : $idGresaka]);
+    return $ids ? ' aria-describedby="' . htmlspecialchars(implode(' ', $ids)) . '"' : '';
 };
 ?>
   <main class="app-main app-main-wide">
@@ -60,15 +70,28 @@ $ispisGresaka = function (array $lista): void {
             </div>
           </div>
 
-          <?php $ispisGresaka($greske['slika']); ?>
+          <?php $ispisGresaka($greske['slika'], 'greskeSlika'); ?>
 
           <form method="post" action="profil.php" enctype="multipart/form-data" class="profile-photo-form" id="formaSlike">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
             <input type="hidden" name="akcija" value="slika" />
             <label for="slika" class="form-label">Profilna slika</label>
             <input type="file" class="form-control app-input profile-file" id="slika" name="slika"
-                   accept="image/jpeg,image/png,image/webp" data-najvise-mb="<?php echo (int)$najviseSlikaMb; ?>" required />
-            <p class="profile-hint" id="slikaNapomena">JPG, PNG ili WebP, najviše <?php echo (int)$najviseSlikaMb; ?> MB.</p>
+                   accept="image/jpeg,image/png,image/webp" data-najvise-mb="<?php echo (int)$najviseSlikaMb; ?>"
+                   <?php echo $opisPolja('slika', 'greskeSlika', 'slikaNapomena'); ?> required />
+            <p class="profile-hint" id="slikaNapomena">JPG, PNG ili WebP, najviše <?php echo (int)$najviseSlikaMb; ?> MB.<?php if ($samoKvadratna > 0): ?> Bez isecanja u pregledaču slika mora biti kvadratna, najviše <?php echo (int)$samoKvadratna; ?> × <?php echo (int)$samoKvadratna; ?> piksela.<?php endif; ?></p>
+
+            <!-- Isečak: prikazuje ga js/profilna_slika.js kad se izabere slika -->
+            <div class="photo-crop" id="isecak" hidden>
+              <canvas class="photo-crop-canvas" id="isecakPlatno" width="280" height="280" tabindex="0"
+                      role="img" aria-label="Isečak profilne slike" aria-describedby="isecakUputstvo"></canvas>
+              <p class="profile-hint" id="isecakUputstvo">
+                Prevuci sliku mišem ili prstom (ili strelicama) da izabereš deo; uvećanje menjaš klizačem, točkićem ili tasterima + i −.
+                Krug pokazuje kako će se slika videti.
+              </p>
+              <label for="isecakUvecanje" class="form-label d-block mt-2 mb-1">Uvećanje</label>
+              <input type="range" class="form-range" id="isecakUvecanje" min="1" max="4" step="0.01" value="1" />
+            </div>
             <div class="d-flex flex-wrap gap-2 mt-3">
               <button type="submit" class="btn btn-primary btn-app flex-fill"><?php echo ikonica('sacuvaj'); ?> Postavi sliku</button>
               <?php if ($slika !== null): ?>
@@ -77,7 +100,7 @@ $ispisGresaka = function (array $lista): void {
             </div>
           </form>
           <?php if ($slika !== null): ?>
-            <form method="post" action="profil.php" id="formaUkloniSliku" onsubmit="return confirm('Ukloniti profilnu sliku?');">
+            <form method="post" action="profil.php" id="formaUkloniSliku" data-potvrda="Ukloniti profilnu sliku?">
               <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
               <input type="hidden" name="akcija" value="ukloni_sliku" />
             </form>
@@ -120,7 +143,7 @@ $ispisGresaka = function (array $lista): void {
       <div class="col-lg-7">
         <section class="panel mb-3 mb-lg-4" id="kontakt">
           <h2 class="panel-title">Kontakt podaci</h2>
-          <?php $ispisGresaka($greske['kontakt']); ?>
+          <?php $ispisGresaka($greske['kontakt'], 'greskeKontakt'); ?>
 
           <form method="post" action="profil.php#kontakt" novalidate>
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
@@ -130,20 +153,20 @@ $ispisGresaka = function (array $lista): void {
               <div class="col-md-6">
                 <label for="email" class="form-label">E-adresa</label>
                 <input type="email" class="form-control app-input" id="email" name="email" maxlength="100" autocomplete="email"
-                       value="<?php echo htmlspecialchars($forma['email']); ?>" placeholder="ime@primer.rs" required />
+                       value="<?php echo htmlspecialchars($forma['email']); ?>" placeholder="ime@primer.rs"<?php echo $opisPolja('kontakt', 'greskeKontakt', 'kontaktNapomena'); ?> required />
               </div>
               <div class="col-md-6">
                 <label for="telefon" class="form-label">Broj telefona</label>
                 <input type="tel" class="form-control app-input" id="telefon" name="telefon" maxlength="20" autocomplete="tel" inputmode="tel"
-                       value="<?php echo htmlspecialchars($forma['telefon']); ?>" placeholder="064 123 4567" />
+                       value="<?php echo htmlspecialchars($forma['telefon']); ?>" placeholder="064 123 4567"<?php echo $opisPolja('kontakt', 'greskeKontakt', 'kontaktNapomena'); ?> />
               </div>
               <div class="col-12">
                 <label for="lozinkaPotvrda" class="form-label">Trenutna lozinka <span class="profile-optional">(samo ako menjaš e-adresu)</span></label>
                 <input type="password" class="form-control app-input" id="lozinkaPotvrda" name="lozinka_potvrda"
-                       autocomplete="current-password" />
+                       autocomplete="current-password"<?php echo $opisPolja('kontakt', 'greskeKontakt'); ?> />
               </div>
             </div>
-            <p class="profile-hint">Na ove podatke Studentski centar šalje obaveštenja o kartici i smeštaju. Telefon nije obavezan.</p>
+            <p class="profile-hint" id="kontaktNapomena">Na ove podatke Studentski centar šalje obaveštenja o kartici i smeštaju. Telefon nije obavezan.</p>
 
             <button type="submit" class="btn btn-primary btn-app mt-3"><?php echo ikonica('sacuvaj'); ?> Sačuvaj kontakt</button>
           </form>
@@ -151,7 +174,7 @@ $ispisGresaka = function (array $lista): void {
 
         <section class="panel" id="lozinka">
           <h2 class="panel-title">Promena lozinke</h2>
-          <?php $ispisGresaka($greske['lozinka']); ?>
+          <?php $ispisGresaka($greske['lozinka'], 'greskeLozinka'); ?>
 
           <form method="post" action="profil.php#lozinka" novalidate>
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
@@ -161,20 +184,20 @@ $ispisGresaka = function (array $lista): void {
               <div class="col-12">
                 <label for="staraLozinka" class="form-label">Trenutna lozinka</label>
                 <input type="password" class="form-control app-input" id="staraLozinka" name="stara_lozinka"
-                       autocomplete="current-password" required />
+                       autocomplete="current-password"<?php echo $opisPolja('lozinka', 'greskeLozinka'); ?> required />
               </div>
               <div class="col-md-6">
                 <label for="novaLozinka" class="form-label">Nova lozinka</label>
                 <input type="password" class="form-control app-input" id="novaLozinka" name="nova_lozinka"
-                       minlength="<?php echo (int)$najmanjeLozinka; ?>" autocomplete="new-password" required />
+                       minlength="<?php echo (int)$najmanjeLozinka; ?>" autocomplete="new-password"<?php echo $opisPolja('lozinka', 'greskeLozinka', 'lozinkaNapomena'); ?> required />
               </div>
               <div class="col-md-6">
                 <label for="potvrdaLozinke" class="form-label">Ponovi novu lozinku</label>
                 <input type="password" class="form-control app-input" id="potvrdaLozinke" name="potvrda_lozinke"
-                       minlength="<?php echo (int)$najmanjeLozinka; ?>" autocomplete="new-password" required />
+                       minlength="<?php echo (int)$najmanjeLozinka; ?>" autocomplete="new-password"<?php echo $opisPolja('lozinka', 'greskeLozinka', 'lozinkaNapomena'); ?> required />
               </div>
             </div>
-            <p class="profile-hint">Najmanje <?php echo (int)$najmanjeLozinka; ?> znakova. Lozinkom se prijavljuješ zajedno sa brojem kartice.</p>
+            <p class="profile-hint" id="lozinkaNapomena">Najmanje <?php echo (int)$najmanjeLozinka; ?> znakova. Lozinkom se prijavljuješ zajedno sa brojem kartice.</p>
 
             <button type="submit" class="btn btn-primary btn-app mt-3"><?php echo ikonica('brava'); ?> Promeni lozinku</button>
           </form>
@@ -184,36 +207,4 @@ $ispisGresaka = function (array $lista): void {
 
   </main>
 
-  <script>
-    // Pregled izabrane slike pre slanja i provera veličine (server sve ponovo proverava)
-    (function () {
-      const polje = document.getElementById('slika');
-      const slika = document.getElementById('pregledSlike');
-      const inicijali = document.getElementById('pregledInicijali');
-      const napomena = document.getElementById('slikaNapomena');
-      const najviseMb = parseInt(polje.dataset.najviseMb, 10);
-      const pocetnaNapomena = napomena.textContent;
-
-      polje.addEventListener('change', function () {
-        const fajl = polje.files[0];
-        napomena.textContent = pocetnaNapomena;
-        napomena.classList.remove('text-danger');
-        polje.setCustomValidity('');
-        if (!fajl) {
-          return;
-        }
-        if (fajl.size > najviseMb * 1024 * 1024) {
-          napomena.textContent = 'Slika je prevelika – najviše ' + najviseMb + ' MB.';
-          napomena.classList.add('text-danger');
-          polje.setCustomValidity(napomena.textContent);
-          return;
-        }
-        slika.src = URL.createObjectURL(fajl);
-        slika.hidden = false;
-        if (inicijali) {
-          inicijali.hidden = true;
-        }
-      });
-    })();
-  </script>
 <?php require __DIR__ . '/delovi/podnozje.php'; ?>

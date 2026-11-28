@@ -58,6 +58,8 @@ za tekući i prethodni mesec). Pred odbranu je dovoljno ponovo uvesti `schema.sq
 | --- | --- | --- | --- |
 | Prijava i greške | student | `login.php`: pogrešna lozinka 5 puta | posle 5 pokušaja pauza od 10 minuta; posle 20 minuta bez aktivnosti odjava |
 | Blokirana kartica | student | prijava karticom `0012 3456 3310` | poruka da je kartica blokirana |
+| Zapamti me | student | `login.php`: štikliraj „Zapamti me“ i prijavi se, pa se odjavi | na prijavi je broj kartice već upisan (pamti se samo broj, 30 dana); prijava bez štikliranja ga briše |
+| Zaboravljena lozinka | bilo ko | `login.php` → „Zaboravljena lozinka?“ | prozor sa uputstvom: novu lozinku daje šalter SC-a (bez slanja pošte) |
 | Dopuna platnom karticom | Marko | **Dopuna** → iznos → Platna kartica → `4242 4242 4242 4242` | stanje veće, uplata u **Istoriji**; sa `4000 0000 0000 0002` banka odbija, stanje isto |
 | Dopuna IPS QR | Marko | **Dopuna** → IPS QR → „Simuliraj prijem uplate“ | uplata „Uspešno“; bez potvrde posle 30 minuta „Isteklo“ |
 | Refundacija uplate | Marko | posle dopune: **Istorija** ili **Dopuna** → „Refundiraj“ | radi 60 minuta i samo dok se posle uplate ništa ne plati; u istoriji red „Refundacija“ |
@@ -67,11 +69,13 @@ za tekući i prethodni mesec). Pred odbranu je dovoljno ponovo uvesti `schema.sq
 | Neiskorišćeni obroci | — | — | ističu poslednjeg dana meseca, novac se ne vraća |
 | Stanarina | Marko | **Smeštaj** → plati sa kartice ili IPS | zaduženje „Plaćeno“, potvrda o plaćanju |
 | Profil | Marko | **Profil** → lozinka, e-adresa (traži lozinku), telefon, slika | promene sačuvane, slika u zaglavlju |
+| Profilna slika | Marko | **Profil** → izaberi sliku → prevuci / uvećaj isečak → **Postavi sliku** | šalje se kvadrat 512 × 512; sa GD-om server čuva 256 × 256 JPG, bez GD-a prihvata samo kvadratnu sliku do 1024 px |
 | Obaveštenja | admin → student | admin na **Uplate i obaveštenja** objavi poruku | studentu broj u zvoncetu |
+| Lična obaveštenja | Marko | otvori zvonce | „Stanarina kasni“ (probni podaci); posle IPS uplate „IPS uplata je stigla“, kad ostanu 1–2 obroka iste vrste „Ostala su ti još 2 ručka“ |
 | Jelovnik | admin | **Jelovnik i cene** → jela → Nacrt / Objavi, Kopiraj od juče, cene | student vidi samo objavljen jelovnik; promene u **Dnevniku** |
 | Studenti | admin | **Studenti** → pretraga, kategorija, blokiranje | promena u **Dnevniku**; blokiran student odjavljen na sledećem kliku |
 | Smeštaj (admin) | admin | **Smeštaj** → napravi zaduženja za mesec | novi redovi za sve aktivne ugovore |
-| Kviz | bilo ko | link sa prijave ili iz menija | 10 pitanja, rezultat na listi najboljih; najviše 5 slanja u 10 minuta |
+| Kviz | bilo ko | iz menija, ili adresa `kviz.php` bez prijave | 10 pitanja, rezultat na listi najboljih; najviše 5 slanja u 10 minuta |
 
 Posle svega što dira novac, u phpMyAdmin (SQL) mora da vrati **0 redova**:
 
@@ -103,7 +107,7 @@ index.php                preusmerava na prijavu ili početnu
 login.php / logout.php   prijava brojem kartice i odjava
 pocetna.php              LOGIKA početne: upiti u bazu, promenljive za prikaz
 jelovnik.php             LOGIKA jelovnika: izbor menze i dana (?menza=1&dan=2026-11-05)
-obavestenja.php          sva obaveštenja za studenta (sve, menze i njegov dom)
+obavestenja.php          sva obaveštenja za studenta (sve, menze, njegov dom i lična – src/LicnaObavestenja.php)
 dopuna.php               dopuna kartice: iznos i način -> dopuna_kartica.php (platna kartica)
                          ili dopuna_ips.php (IPS QR) -> dopuna_uspesno.php
 istorija.php             istorija transakcija: filter po tipu i periodu, strane, izvoz u CSV i PDF
@@ -142,7 +146,7 @@ src/                     klase: Database, CrudInterface, BaseRepository, BaseAut
 db/                      schema.sql (struktura), seed.sql (test podaci), kviz.sql (pitanja za kviz)
 tests/                   test_novac.php – automatski test novca (samo iz komandne linije)
 uploads/profilne/        profilne slike studenata (PHP se tu ne izvršava)
-css/, js/                stilovi i JavaScript
+css/, js/                stilovi i JavaScript (svaka skripta u svom fajlu – CSP ne dozvoljava skripte u HTML-u; js/zajednicko.js: potvrde, štampa, filteri)
 config.php               podešavanja: baza, ključ za QR bon, vremenska zona, prikaz grešaka
                          (config.sample.php / config.local.php)
 ```

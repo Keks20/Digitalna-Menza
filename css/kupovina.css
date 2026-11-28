@@ -26,8 +26,8 @@
   border-top: 1px solid #e8ebf1;
 }
 
-.buy-row.is-full {
-  opacity: 0.6;
+.buy-row.is-full .stepper {
+  opacity: 0.6;   /* bledi samo brojač, tekst ostaje čitljiv (kontrast) */
 }
 
 /* Obrok na koji kategorija studenta nema pravo (npr. doručak za studente iz Kragujevca) */

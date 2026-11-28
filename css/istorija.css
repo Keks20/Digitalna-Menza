@@ -107,11 +107,11 @@
 }
 
 .tx-plus {
-  color: #23884c;
+  color: #1b7a41;
 }
 
 .tx-muted {
-  color: #9aa1b1;
+  color: #6b7385;   /* kontrast 4.8:1 (bilo #9aa1b1 = 2.6:1) */
 }
 
 .tx-strike {

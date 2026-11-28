@@ -66,9 +66,13 @@ foreach ($obroci as $o) {
           <?php if (!empty($obroci)): ?>
             <nav class="d-flex gap-2 gap-lg-3 mb-4" aria-label="Izbor obroka">
               <?php foreach ($obroci as $o): ?>
-                <?php $aktivan = (int)$o['tip_obroka_id'] === $izabraniTip; ?>
+                <?php
+                  // Obroci na koje kategorija nema pravo izgledaju isto (sivo), i kad je jedan od njih otvoren
+                  $aktivan = (int)$o['tip_obroka_id'] === $izabraniTip;
+                  $istaknut = $aktivan && $o['dozvoljen'];
+                ?>
                 <a href="obroci.php?tip=<?php echo (int)$o['tip_obroka_id']; ?>"
-                   class="btn-choice flex-fill<?php echo $aktivan ? ' active' : ''; ?><?php echo ($o['preostalo'] < 1 || !$o['dozvoljen']) ? ' is-empty' : ''; ?>"
+                   class="btn-choice flex-fill<?php echo $istaknut ? ' active' : ''; ?><?php echo ($o['preostalo'] < 1 || !$o['dozvoljen']) ? ' is-empty' : ''; ?>"
                    <?php echo $aktivan ? 'aria-current="page"' : ''; ?>>
                   <?php echo htmlspecialchars($o['naziv']); ?>
                 </a>

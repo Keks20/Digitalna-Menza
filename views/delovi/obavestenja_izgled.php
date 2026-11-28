@@ -12,6 +12,19 @@ if (!function_exists('izgledObavestenja')) {
     {
         $grupa = $o['ciljna_grupa'] ?? (!empty($o['menza_id']) ? 'menza' : 'svi');
 
+        // Lična obaveštenja (src/LicnaObavestenja.php): ikonica po vrsti, upozorenja narandžasta
+        if ($grupa === 'licno') {
+            $vrste = [
+                'uplata' => ['uplata', 'tint-green'],
+                'uplata_istekla' => ['sat', 'tint-orange'],
+                'stanarina' => ['kalendar', 'tint-blue'],
+                'stanarina_kasni' => ['uzvik', 'tint-orange'],
+                'obroci' => ['solja', 'tint-blue'],
+            ];
+            [$ikonica, $boja] = $vrste[$o['vrsta'] ?? ''] ?? ['zvono', 'tint-blue'];
+            return ['ikonica' => $ikonica, 'boja' => $boja, 'kome' => 'Samo za tebe'];
+        }
+
         if ($grupa === 'menza') {
             return ['ikonica' => 'upozorenje', 'boja' => 'tint-orange', 'kome' => $o['menza'] ?? 'Menza'];
         }

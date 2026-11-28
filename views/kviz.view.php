@@ -9,6 +9,7 @@
  */
 $naslovStrane = 'Kviz';
 $aktivnaStrana = 'kviz.php';
+$skripte = ['js/kviz.js'];   // dugme se isključuje posle slanja
 $stilovi = ['css/jelovnik.css', 'css/kviz.css'];   // .btn-choice je iz jelovnik.css
 require __DIR__ . '/delovi/zaglavlje.php';
 require_once __DIR__ . '/delovi/ikonice.php';
@@ -188,11 +189,5 @@ if ($prijavljen) {
   </main>
 
 <?php if (!$rezultat && !empty($pitanja)): ?>
-  <script>
-    // Dugme se isključuje posle slanja, da dupli klik ne pošalje formu dva puta
-    document.getElementById('formaKviza').addEventListener('submit', function () {
-      document.getElementById('dugmePosalji').disabled = true;
-    });
-  </script>
 <?php endif; ?>
 <?php require __DIR__ . '/delovi/podnozje.php'; ?>

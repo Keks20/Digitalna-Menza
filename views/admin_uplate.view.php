@@ -145,7 +145,7 @@ $KRATAK_NACIN = [
               <div class="notice-actions d-flex align-items-start gap-1">
                 <a href="admin_uplate.php?izmeni=<?php echo (int)$o['id']; ?>#forma-obavestenja" class="icon-btn"
                    title="Izmeni" aria-label="Izmeni: <?php echo htmlspecialchars($o['naslov']); ?>"><?php echo ikonica('olovka'); ?></a>
-                <form method="post" action="admin_uplate.php" onsubmit="return confirm('Obrisati ovo obaveštenje? Studenti ga više neće videti.');">
+                <form method="post" action="admin_uplate.php" data-potvrda="Obrisati ovo obaveštenje? Studenti ga više neće videti.">
                   <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
                   <input type="hidden" name="akcija" value="obrisi" />
                   <input type="hidden" name="id" value="<?php echo (int)$o['id']; ?>" />

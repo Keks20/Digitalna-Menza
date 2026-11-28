@@ -154,7 +154,7 @@ function skrivenaPolja(string $akcija, string $csrfToken, array $menza, string $
         </form>
 
         <form method="post" action="admin_jelovnik.php" id="formaKopiraj" class="d-none"
-              <?php if ($statusDana !== 'nije_unet'): ?>onsubmit="return confirm('Postojeća jela za ovaj dan biće zamenjena jelima od juče. Nastaviti?');"<?php endif; ?>>
+              <?php if ($statusDana !== 'nije_unet'): ?>data-potvrda="Postojeća jela za ovaj dan biće zamenjena jelima od juče. Nastaviti?"<?php endif; ?>>
           <?php echo skrivenaPolja('kopiraj', $csrfToken, $izabranaMenza, $izabraniDan); ?>
         </form>
       </div>

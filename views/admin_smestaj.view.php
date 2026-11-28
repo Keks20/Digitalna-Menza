@@ -50,7 +50,7 @@ function skriveniFilter(array $polja): string
       </div>
       <?php if ($mozeNapraviti): ?>
         <form method="post" action="admin_smestaj.php" class="ms-lg-auto"
-              onsubmit="return confirm('Napraviti zaduženja za <?php echo htmlspecialchars($nazivMeseca); ?> svim aktivnim ugovorima? Ugovori koji već imaju zaduženje se preskaču.');">
+              data-potvrda="<?php echo htmlspecialchars('Napraviti zaduženja za ' . $nazivMeseca . ' svim aktivnim ugovorima? Ugovori koji već imaju zaduženje se preskaču.'); ?>">
           <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
           <input type="hidden" name="akcija" value="napravi_zaduzenja" />
           <input type="hidden" name="mesec" value="<?php echo htmlspecialchars($mesec); ?>" />
@@ -112,7 +112,7 @@ function skriveniFilter(array $polja): string
             <form method="get" action="admin_smestaj.php">
               <?php echo skriveniFilter(['mesec' => $mesec, 'status' => $filterStatus, 'q' => $pretraga]); ?>
               <label class="visually-hidden" for="filterDom">Dom</label>
-              <select class="form-select app-input dorm-select" id="filterDom" name="dom" onchange="this.form.submit()">
+              <select class="form-select app-input dorm-select" id="filterDom" name="dom" data-salje-formu>
                 <option value="">Svi domovi</option>
                 <?php foreach ($domovi as $d): ?>
                   <option value="<?php echo htmlspecialchars($d); ?>" <?php echo $dom === $d ? 'selected' : ''; ?>><?php echo htmlspecialchars($d); ?></option>

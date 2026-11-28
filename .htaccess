@@ -34,6 +34,7 @@ ErrorDocument 500 /menza/greska.php?kod=500
     # Kamera samo za naš sajt (skeniranje QR bona na kasi); mikrofon i lokacija se ne koriste
     Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=()"
     # Odakle stranica sme da učitava sadržaj: naš sajt, Bootstrap i biblioteke sa jsdelivr / cdnjs, Google fontovi.
-    # 'unsafe-inline' ostaje dok postoje skripte i atributi (onsubmit, onclick, style) upisani u view fajlove.
-    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    # Skripte samo iz fajlova (js/ i CDN) – u view fajlovima nema <script> blokova ni onclick/onsubmit atributa.
+    # Za stilove 'unsafe-inline' ostaje: širine traka napretka i visine stubića grafikona su style="..." iz PHP-a (docs/bezbednost.md).
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 </IfModule>

@@ -57,7 +57,7 @@ $mesecZaduzenja = ucfirst(Format::mesecGodina($zaduzenje->mesec));
 
       <div class="d-flex flex-wrap gap-2 gap-lg-3 mt-4 no-print">
         <a href="smestaj.php" class="btn btn-primary btn-app btn-app-lg flex-fill">Nazad na smeštaj</a>
-        <button type="button" class="btn btn-app btn-app-outline btn-app-lg flex-fill" onclick="window.print()">
+        <button type="button" class="btn btn-app btn-app-outline btn-app-lg flex-fill" data-stampaj>
           <?php echo ikonica('preuzmi'); ?> Preuzmi potvrdu (PDF)
         </button>
       </div>

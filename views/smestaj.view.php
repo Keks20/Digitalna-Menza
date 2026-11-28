@@ -7,6 +7,7 @@
  */
 $naslovStrane = 'Smeštaj';
 $aktivnaStrana = 'smestaj.php';
+$skripte = ['js/smestaj.js'];   // način plaćanja stanarine
 $stilovi = ['css/dopuna.css', 'css/smestaj.css'];   // izbor načina plaćanja (.pay-option) je iz dopuna.css
 require __DIR__ . '/delovi/zaglavlje.php';
 require __DIR__ . '/delovi/meni.php';
@@ -141,7 +142,7 @@ function oznakaZaduzenja(SmestajZaduzenje $z): array
               <p class="empty-text">Nemaš neplaćenih zaduženja. Potvrde za plaćene mesece su u tabeli.</p>
             </div>
           <?php else: ?>
-            <form method="post" action="smestaj.php" id="formaStanarine">
+            <form method="post" action="smestaj.php" id="formaStanarine" data-iznos="<?php echo htmlspecialchars($izabrano !== null ? Format::novac($izabrano->iznos) : ''); ?>">
               <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
               <input type="hidden" name="akcija" value="plati" />
               <input type="hidden" name="zaduzenje" value="<?php echo (int)$izabrano->id; ?>" />
@@ -197,26 +198,4 @@ function oznakaZaduzenja(SmestajZaduzenje $z): array
     <?php endif; ?>
   </main>
 
-  <script>
-    // Kod IPS-a se stanje kartice ne menja, pa se umesto "Stanje posle plaćanja" prikazuje napomena
-    (function () {
-      const forma = document.getElementById('formaStanarine');
-      if (!forma) {
-        return;
-      }
-      const iznos = <?php echo json_encode($izabrano !== null ? Format::novac($izabrano->iznos) : ''); ?>;
-      function osvezi() {
-        const ips = forma.querySelector('input[name="nacin"]:checked')?.value === 'ips_qr';
-        document.getElementById('redStanjePosle').hidden = ips;
-        const nemaNovca = document.getElementById('nemaNovca');
-        if (nemaNovca) {
-          nemaNovca.hidden = ips;
-        }
-        document.getElementById('ipsNapomena').hidden = !ips;
-        document.getElementById('dugmePlati').textContent = ips ? 'Nastavi na IPS QR uplatu' : 'Plati ' + iznos;
-      }
-      forma.addEventListener('change', osvezi);
-      osvezi();
-    })();
-  </script>
 <?php require __DIR__ . '/delovi/podnozje.php'; ?>

@@ -17,6 +17,10 @@
     height: 240,
     correctLevel: QRCode.CorrectLevel.M,
   });
+  // Ime koda je u aria-label elementa #bonQr; slika i canvas iz biblioteke se ne čitaju posebno
+  mesto.querySelectorAll("img").forEach(function (slika) {
+    slika.alt = "";
+  });
 
   function prikaziOdbrojavanje() {
     if (odbrojavanje) {

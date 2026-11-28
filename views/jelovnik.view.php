@@ -48,7 +48,7 @@ $izgledObroka = [
         <?php endforeach; ?>
 
         <!-- "PDF" = štampa stranice; u prozoru za štampu se bira "Sačuvaj kao PDF" -->
-        <button type="button" class="btn-choice btn-pdf ms-lg-auto no-print" onclick="window.print()">
+        <button type="button" class="btn-choice btn-pdf ms-lg-auto no-print" data-stampaj>
           <span class="d-lg-none"><?php echo ikonica('preuzmi'); ?> Nedeljni jelovnik (PDF)</span>
           <span class="d-none d-lg-inline">Preuzmi nedeljni jelovnik (PDF)</span>
         </button>

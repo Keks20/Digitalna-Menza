@@ -36,20 +36,33 @@ abstract class BaseAuth
             // Kolačić sesije: JavaScript ga ne vidi (HttpOnly), ne šalje se uz zahteve sa drugih sajtova
             // osim običnog klika na link (SameSite=Lax), a preko HTTPS-a ide samo šifrovano (Secure)
             // Kolačić važi samo za folder sajta (npr. /menza/), ne i za druge sajtove na istom serveru.
-            // Sve stranice su u korenu projekta, pa je folder stranice ujedno i folder sajta.
-            $folderSajta = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';
             session_set_cookie_params([
                 'lifetime' => 0,
-                'path' => $folderSajta,
+                'path' => self::folderSajta(),
                 'httponly' => true,
                 'samesite' => 'Lax',
-                'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+                'secure' => self::prekoHttps(),
             ]);
             // ID sesije se prima samo iz kolačića i samo ako ga je izdao server
             ini_set('session.use_only_cookies', '1');
             ini_set('session.use_strict_mode', '1');
             session_start();
         }
+    }
+
+    /**
+     * Folder sajta za putanju kolačića, npr. "/menza/".
+     * Sve stranice su u korenu projekta, pa je folder stranice ujedno i folder sajta.
+     */
+    public static function folderSajta(): string
+    {
+        return rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';
+    }
+
+    /** Da li je zahtev stigao preko HTTPS-a (tada kolačići idu samo šifrovano) */
+    public static function prekoHttps(): bool
+    {
+        return !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
     }
 
     /** Proverava podatke za prijavu i, ako su ispravni, upisuje korisnika u sesiju */
