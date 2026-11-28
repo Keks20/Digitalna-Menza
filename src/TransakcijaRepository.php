@@ -199,6 +199,8 @@ class TransakcijaRepository extends BaseRepository
     {
         $this->conn->begin_transaction();
         try {
+            // Blokirana kartica ne prima uplate
+            $this->zakljucajAktivnuKarticu($karticaId);
             $novoStanje = $this->dodajNaStanje($karticaId, $iznos);
 
             $status = 'uspesno';
@@ -210,7 +212,7 @@ class TransakcijaRepository extends BaseRepository
 
             $this->conn->commit();
             return $id;
-        } catch (mysqli_sql_exception $e) {
+        } catch (Throwable $e) {
             $this->conn->rollback();
             throw $e;
         }
@@ -237,22 +239,54 @@ class TransakcijaRepository extends BaseRepository
     /**
      * Potvrda uplate koja čeka (simulacija obaveštenja banke da je IPS uplata stigla):
      * status postaje 'uspesno' i novac se dodaje na karticu.
-     * Vraća false ako transakcija ne postoji ili više ne čeka potvrdu.
+     * Vraća false ako transakcija ne postoji, više ne čeka potvrdu ili je kartica u međuvremenu blokirana.
+     * Na blokiranu karticu se ne prima nijedna uplata: takva uplata odmah dobija status 'odbijeno'
+     * (vide je i student u istoriji i administrator u uplatama), a stanje kartice se ne menja.
      */
     public function potvrdiUplatu(int $id): bool
     {
+        // Kartica uplate se čita bez zaključavanja, da bi se zaključavalo istim redom kao svuda: prvo kartica, pa transakcija
+        $stmt = $this->conn->prepare('SELECT kartica_id FROM transakcije WHERE id = ?');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $uplata = $stmt->get_result()->fetch_assoc();
+        if (!$uplata) {
+            return false;
+        }
+        $karticaId = (int)$uplata['kartica_id'];
+
         $this->conn->begin_transaction();
         try {
+            $stmt = $this->conn->prepare('SELECT status FROM kartice WHERE id = ? FOR UPDATE');
+            $stmt->bind_param('i', $karticaId);
+            $stmt->execute();
+            $kartica = $stmt->get_result()->fetch_assoc();
+            if (!$kartica) {
+                $this->conn->rollback();
+                return false;
+            }
+            if ($kartica['status'] !== 'aktivna') {
+                // Kartica je zaključana, pa se uplata odbija u istoj transakciji; novac se ne dodaje
+                $stmt = $this->conn->prepare(
+                    "UPDATE transakcije SET status = 'odbijeno'
+                     WHERE id = ? AND kartica_id = ? AND tip = 'uplata' AND status = 'ceka_potvrdu'"
+                );
+                $stmt->bind_param('ii', $id, $karticaId);
+                $stmt->execute();
+                $this->conn->commit();
+                return false;
+            }
+
             // FOR UPDATE zaključava red, pa dva istovremena klika ne mogu dvaput da dodaju novac
             // Uplata kojoj je prošao rok se ne potvrđuje, i kad još nije označena kao istekla
             $rok = self::ROK_IPS_MIN;
             $stmt = $this->conn->prepare(
-                "SELECT kartica_id, iznos FROM transakcije
-                 WHERE id = ? AND tip = 'uplata' AND status = 'ceka_potvrdu'
+                "SELECT iznos FROM transakcije
+                 WHERE id = ? AND kartica_id = ? AND tip = 'uplata' AND status = 'ceka_potvrdu'
                    AND kreirano > NOW() - INTERVAL ? MINUTE
                  FOR UPDATE"
             );
-            $stmt->bind_param('ii', $id, $rok);
+            $stmt->bind_param('iii', $id, $karticaId, $rok);
             $stmt->execute();
             $row = $stmt->get_result()->fetch_assoc();
             if (!$row) {
@@ -260,7 +294,7 @@ class TransakcijaRepository extends BaseRepository
                 return false;
             }
 
-            $novoStanje = $this->dodajNaStanje((int)$row['kartica_id'], (float)$row['iznos']);
+            $novoStanje = $this->dodajNaStanje($karticaId, (float)$row['iznos']);
 
             $stmt = $this->conn->prepare("UPDATE transakcije SET status = 'uspesno', stanje_posle = ? WHERE id = ?");
             $stmt->bind_param('di', $novoStanje, $id);
@@ -268,7 +302,7 @@ class TransakcijaRepository extends BaseRepository
 
             $this->conn->commit();
             return true;
-        } catch (mysqli_sql_exception $e) {
+        } catch (Throwable $e) {
             $this->conn->rollback();
             throw $e;
         }
@@ -438,16 +472,18 @@ class TransakcijaRepository extends BaseRepository
         }
         if ($pretraga !== '') {
             $cifre = preg_replace('/\D/', '', $pretraga);
+            // % i _ iz unosa se traže kao obični znaci, a ne kao džokeri u LIKE
+            $uzorak = '%' . addcslashes($pretraga, '\\%_') . '%';
             if ($cifre === '') {
                 // Samo slova: pretraga po imenu i prezimenu
                 $sql .= " AND CONCAT(s.ime, ' ', s.prezime) LIKE ?";
                 $tipovi .= 's';
-                $vrednosti[] = '%' . $pretraga . '%';
+                $vrednosti[] = $uzorak;
             } else {
                 // Ima cifara: i po broju kartice (sa ili bez razmaka) i po broju transakcije
                 $sql .= " AND (CONCAT(s.ime, ' ', s.prezime) LIKE ? OR k.broj_kartice LIKE ? OR t.id = ?)";
                 $tipovi .= 'ssi';
-                $vrednosti[] = '%' . $pretraga . '%';
+                $vrednosti[] = $uzorak;
                 $vrednosti[] = '%' . $cifre . '%';
                 $vrednosti[] = (int)$cifre;
             }
@@ -636,6 +672,24 @@ class TransakcijaRepository extends BaseRepository
         } catch (Throwable $e) {
             $this->conn->rollback();
             throw $e;
+        }
+    }
+
+    /**
+     * Zaključava red kartice do kraja transakcije baze i proverava da je kartica aktivna.
+     * Baca RuntimeException sa porukom za studenta kad kartica ne postoji ili je blokirana.
+     */
+    private function zakljucajAktivnuKarticu(int $karticaId): void
+    {
+        $stmt = $this->conn->prepare('SELECT status FROM kartice WHERE id = ? FOR UPDATE');
+        $stmt->bind_param('i', $karticaId);
+        $stmt->execute();
+        $kartica = $stmt->get_result()->fetch_assoc();
+        if (!$kartica) {
+            throw new RuntimeException('Kartica ne postoji.');
+        }
+        if ($kartica['status'] !== 'aktivna') {
+            throw new RuntimeException('Kartica je blokirana – obratite se Studentskom centru.');
         }
     }
 

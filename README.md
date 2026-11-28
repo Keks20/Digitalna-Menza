@@ -18,7 +18,8 @@ Tehnologije: PHP 8 (OOP), MySQL/MariaDB (mysqli, prepared statements), Bootstrap
 1. Projekat mora biti u `htdocs` folderu XAMPP-a (npr. `htdocs\menza`).
 2. U XAMPP Control Panel-u uključi **Apache** i **MySQL**.
 3. Otvori `http://localhost/phpmyadmin` → **Import** → izaberi `db/schema.sql` → **Import**.
-   Zatim isto za `db/seed.sql` (test podaci).
+   Zatim isto, redom, za `db/seed.sql` (test podaci) i `db/kviz.sql` (40 pitanja za kviz).
+   Ponovni uvoz `schema.sql` briše sve podatke i pravi bazu iznova.
 4. Otvori `http://localhost/menza/`.
 
 > Live Server više ne radi za stranice sa PHP-om – sajt se otvara samo preko `localhost`.
@@ -49,7 +50,48 @@ Studenti se prijavljuju na `http://localhost/menza/`, a zaposleni (admin i kasir
 `http://localhost/menza/admin_login.php`.
 
 Test podaci se računaju od dana uvoza (jelovnik za ovu i sledeću nedelju, obroci i stanarina
-za tekući mesec). Pred odbranu je dovoljno ponovo uvesti `schema.sql` pa `seed.sql`.
+za tekući i prethodni mesec). Pred odbranu je dovoljno ponovo uvesti `schema.sql`, `seed.sql` i `kviz.sql`.
+
+## Kako se proba svaki tok
+
+| Tok | Ko | Koraci | Šta treba da se vidi |
+| --- | --- | --- | --- |
+| Prijava i greške | student | `login.php`: pogrešna lozinka 5 puta | posle 5 pokušaja pauza od 10 minuta; posle 20 minuta bez aktivnosti odjava |
+| Blokirana kartica | student | prijava karticom `0012 3456 3310` | poruka da je kartica blokirana |
+| Dopuna platnom karticom | Marko | **Dopuna** → iznos → Platna kartica → `4242 4242 4242 4242` | stanje veće, uplata u **Istoriji**; sa `4000 0000 0000 0002` banka odbija, stanje isto |
+| Dopuna IPS QR | Marko | **Dopuna** → IPS QR → „Simuliraj prijem uplate“ | uplata „Uspešno“; bez potvrde posle 30 minuta „Isteklo“ |
+| Refundacija uplate | Marko | posle dopune: **Istorija** ili **Dopuna** → „Refundiraj“ | radi 60 minuta i samo dok se posle uplate ništa ne plati; u istoriji red „Refundacija“ |
+| Kupovina obroka | Marko | **Kupovina obroka** → tekući ili sledeći mesec → količine → Kupi | novac skinut, obroci na **Moji obroci**; najviše jedan obrok iste vrste po danu do kraja meseca |
+| Kategorije | `0012 3456 3027` (Kragujevac), `0012 3456 9203` (samofinansiranje) | **Kupovina obroka** | Kragujevac: samo ručak; samofinansiranje: 3× cena |
+| QR bon i kasa | Marko + kasir | **Moji obroci** → QR; kasir na **Provera bonova** skenira ili upiše `0012 3456 7890` | u radnom vremenu „Potvrdi izdavanje“, drugi put istog dana „već izdat“ |
+| Neiskorišćeni obroci | — | — | ističu poslednjeg dana meseca, novac se ne vraća |
+| Stanarina | Marko | **Smeštaj** → plati sa kartice ili IPS | zaduženje „Plaćeno“, potvrda o plaćanju |
+| Profil | Marko | **Profil** → lozinka, e-adresa (traži lozinku), telefon, slika | promene sačuvane, slika u zaglavlju |
+| Obaveštenja | admin → student | admin na **Uplate i obaveštenja** objavi poruku | studentu broj u zvoncetu |
+| Jelovnik | admin | **Jelovnik i cene** → jela → Nacrt / Objavi, Kopiraj od juče, cene | student vidi samo objavljen jelovnik; promene u **Dnevniku** |
+| Studenti | admin | **Studenti** → pretraga, kategorija, blokiranje | promena u **Dnevniku**; blokiran student odjavljen na sledećem kliku |
+| Smeštaj (admin) | admin | **Smeštaj** → napravi zaduženja za mesec | novi redovi za sve aktivne ugovore |
+| Kviz | bilo ko | link sa prijave ili iz menija | 10 pitanja, rezultat na listi najboljih; najviše 5 slanja u 10 minuta |
+
+Posle svega što dira novac, u phpMyAdmin (SQL) mora da vrati **0 redova**:
+
+```sql
+SELECT k.id, k.stanje, COALESCE(SUM(CASE WHEN t.status='uspesno' THEN t.iznos END),0) AS zbir
+FROM kartice k LEFT JOIN transakcije t ON t.kartica_id = k.id
+GROUP BY k.id HAVING ROUND(k.stanje,2) <> ROUND(zbir,2);
+```
+
+Automatski test novca (iz komandne linije u folderu projekta; posle sebe briše privremene podatke):
+
+```
+D:\xamppp\php\php.exe tests\test_novac.php
+```
+
+## Dokumentacija
+
+- `docs/bezbednost.md` – mere zaštite i mesto u kodu
+- `docs/dijagrami/` – ER dijagram i dijagram slučajeva korišćenja (`.drawio` i `.png`)
+- `docs/dizajn/` – ekrani iz Figme
 
 ## Struktura
 
@@ -78,22 +120,31 @@ refundacija.php          refundacija uplate (student, do sat vremena posle uplat
 obavestenja_procitano.php  zvonce je otvoreno – obaveštenja postaju pročitana (poziva js/zvonce.js)
 kasir_bonovi.php         provera QR bona i izdavanje obroka na kasi (kasir i admin)
 admin_smestaj.php        ko je platio stanarinu po mesecu (filter, pretraga) i pravljenje mesečnih zaduženja
+admin_studenti.php       studenti: pretraga, kategorija (finansiranje, prebivalište), blokiranje kartice
+admin_dnevnik.php        dnevnik akcija zaposlenih (prijava, kartica, kategorija, cene, jelovnik, obaveštenja, zaduženja)
+kviz.php                 kviz o aplikaciji (10 od 40 pitanja, lista najboljih; radi i bez prijave)
+greska.php               strana za greške (403, 404, 500)
 views/                   IZGLED stranica (samo HTML i prikaz promenljivih, bez upita u bazu)
   login.view.php
   pocetna.view.php
   jelovnik.view.php
   obavestenja.view.php, dopuna.view.php, dopuna_kartica.view.php, dopuna_ips.view.php, dopuna_uspesno.view.php
-  istorija.view.php, kupovina.view.php, obroci.view.php
-  admin_login.view.php, admin_pocetna.view.php, admin_jelovnik.view.php, admin_uplate.view.php, kasir_bonovi.view.php
-  delovi/                zajednički delovi: zaglavlje.php (<head>), meni.php, admin_meni.php, podnozje.php
+  istorija.view.php, kupovina.view.php, obroci.view.php, smestaj.view.php, profil.view.php, kviz.view.php, greska.view.php
+  admin_login.view.php, admin_pocetna.view.php, admin_jelovnik.view.php, admin_uplate.view.php, kasir_bonovi.view.php,
+  admin_smestaj.view.php, admin_studenti.view.php, admin_dnevnik.view.php
+  delovi/                zajednički delovi: zaglavlje.php (<head>), meni.php, admin_meni.php, korisnik.php (zvonce),
+                         ikonice.php, podnozje.php
 includes/                provera_prijave.php (student) i provera_admina.php (zaposleni, po ulozi)
 src/                     klase: Database, CrudInterface, BaseRepository, BaseAuth (Auth, AdminAuth),
                          Format, Kalendar, Poruka i Dopuna (pomoćne), PlatniSistem i IpsQr (simulacija banke),
                          Bon (potpisan QR bon), Kasa (izdavanje obroka), Statistika (admin pregled),
-                         modeli i repozitorijumi
-db/                      schema.sql (struktura) i seed.sql (test podaci)
+                         PokusajiPrijave, Greske, modeli i repozitorijumi
+db/                      schema.sql (struktura), seed.sql (test podaci), kviz.sql (pitanja za kviz)
+tests/                   test_novac.php – automatski test novca (samo iz komandne linije)
+uploads/profilne/        profilne slike studenata (PHP se tu ne izvršava)
 css/, js/                stilovi i JavaScript
-config.php               podešavanja baze (config.sample.php / config.local.php)
+config.php               podešavanja: baza, ključ za QR bon, vremenska zona, prikaz grešaka
+                         (config.sample.php / config.local.php)
 ```
 
 Svaka tabela ima model (npr. `Kartica`) i repozitorijum (npr. `KarticaRepository`) koji nasleđuje

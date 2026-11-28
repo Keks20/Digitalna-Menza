@@ -124,6 +124,11 @@ require __DIR__ . '/delovi/zaglavlje.php';
               Lozinku dobijaš na šalteru SC-a.
             </p>
           </div>
+
+          <!-- Kviz o aplikaciji je otvoren i bez prijave -->
+          <p class="text-center mt-3 mb-0">
+            <a href="kviz.php" class="link">Proveri koliko znaš o Digitalnoj menzi – reši kviz</a>
+          </p>
         </div>
       </section>
 

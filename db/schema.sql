@@ -241,7 +241,7 @@ CREATE TABLE pokusaji_prijave (
   INDEX idx_pokusaji_ip (ip, vreme)
 ) ENGINE=InnoDB;
 
--- Dnevnik akcija zaposlenih: ko je, kada i šta uradio (prijava, kartica, kategorija, cene, obaveštenja, zaduženja).
+-- Dnevnik akcija zaposlenih: ko je, kada i šta uradio (prijava, kartica, kategorija, cene, jelovnik, obaveštenja, zaduženja).
 -- admin_ime se pamti u redu, pa zapis ostaje čitljiv i kad se nalog zaposlenog obriše.
 CREATE TABLE admin_dnevnik (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

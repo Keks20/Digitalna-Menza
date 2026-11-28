@@ -1,0 +1,77 @@
+# Bezbednost – Digitalna menza
+
+Spisak mera zaštite u aplikaciji i mesto u kodu gde se nalaze. Plaćanje (banka, IPS) je simulacija,
+pa se pravi podaci platnih kartica nigde ne obrađuju.
+
+## 1. Prijava i sesija
+
+| Mera | Kako radi | Gde |
+| --- | --- | --- |
+| Lozinke kao heš | `password_hash` pri promeni, `password_verify` pri prijavi; u bazi nikad čista lozinka | `src/Auth.php`, `src/AdminAuth.php`, `profil.php` |
+| Ista poruka za pogrešnu karticu i pogrešnu lozinku | napadač ne može da sazna koji brojevi kartica (ili imena zaposlenih) postoje | `Auth::login()`, `AdminAuth::login()` |
+| Ograničenje pokušaja prijave | 5 pogrešnih pokušaja za isti nalog ili 20 sa iste IP adrese za 10 minuta → pauza od 10 minuta; i tačna lozinka ne prolazi dok pauza traje | `src/PokusajiPrijave.php`, tabela `pokusaji_prijave` |
+| Nov ID sesije | `session_regenerate_id(true)` posle prijave i odjave (zaštita od preuzimanja sesije – *session fixation*) | `Auth`, `AdminAuth` |
+| Kolačić sesije | `HttpOnly` (JavaScript ga ne vidi), `SameSite=Lax`, `Secure` preko HTTPS-a, važi samo za folder sajta (`/menza/`); ID samo iz kolačića (`use_only_cookies`, `use_strict_mode`) | `src/BaseAuth.php` (konstruktor) |
+| Odjava posle neaktivnosti | posle 20 minuta bez ijednog zahteva korisnik je odjavljen, prijava kaže zašto | `BaseAuth::NEAKTIVNOST_MIN`, `aktivnaSesija()` |
+| Odvojene prijave | student i zaposleni imaju različite ključeve u sesiji; odjava jednog ne odjavljuje drugog | `Auth::logout()`, `AdminAuth::logout()` |
+| Blokirana kartica | student sa blokiranom karticom ne može da se prijavi, a prijavljen se odjavljuje na sledećem kliku | `includes/provera_prijave.php` |
+| Promena e-adrese | traži trenutnu lozinku | `profil.php` (akcija `kontakt`) |
+
+## 2. Pristup stranicama
+
+| Mera | Kako radi | Gde |
+| --- | --- | --- |
+| Provera prijave na svakoj stranici | studentske stranice počinju sa `provera_prijave.php`, administratorske sa `provera_admina.php` | `includes/` |
+| Uloge zaposlenih | `$dozvoljeneUloge = ['admin']` ili `['kasir', 'admin']`; kasir ne može na jelovnik, uplate, studente | `includes/provera_admina.php`, `AdminAuth::imaUlogu()` |
+| Vlasništvo | kad se nešto otvara po `?id=` (uplata, potvrda stanarine), proverava se da pripada prijavljenom studentu; tuđe se ne razlikuje od nepostojećeg | `dopuna_uspesno.php`, `smestaj_potvrda.php`, `refundacija.php` |
+| Zatvoreni folderi | `src/`, `includes/`, `db/`, `views/`, `tests/` imaju `.htaccess` sa `Require all denied` | `*/.htaccess` |
+| Zatvoreni fajlovi | `.sql`, `.md`, `.log`, `config*.php`, `.git`, `.vscode` se ne služe pregledaču; nema spiska fajlova u folderu (`Options -Indexes`) | `.htaccess` u korenu |
+
+## 3. Forme i ulaz
+
+| Mera | Kako radi | Gde |
+| --- | --- | --- |
+| CSRF token | nasumičan token u sesiji i skrivenom polju svake POST forme, poređenje sa `hash_equals` | `BaseAuth::generateCsrfToken()`, `validateCsrfToken()` |
+| Post/Redirect/Get | posle uspešne akcije preusmeravanje, pa osvežavanje stranice ne šalje formu ponovo | sve stranice sa formama, `src/Poruka.php` |
+| Provera ulaza na serveru | bela lista vrednosti, `ctype_digit`, opsezi, ispravni datumi; cene i iznosi uvek iz baze, nikad iz forme | npr. `kupovina.php`, `admin_jelovnik.php`, `istorija.php` |
+| SQL injection | svi upiti preko `prepare` + `bind_param`; u `LIKE` se `%` i `_` iz unosa escapuju | `src/*Repository.php` |
+| XSS | sve iz baze i od korisnika ide kroz `htmlspecialchars()`; JavaScript ubacuje tekst preko `textContent` | `views/`, `js/` |
+| Profilna slika | najviše 2 MB i 4000 × 4000 px, tip proveren po sadržaju (`finfo`, `getimagesize`), novo nasumično ime fajla; u `uploads/` PHP se ne izvršava i služe se samo slike | `profil.php`, `uploads/.htaccess` |
+| Kviz | najviše 5 slanja iz jedne sesije za 10 minuta i 20 sa iste adrese za sat; kviz rešen za manje od 10 s se ne prihvata | `kviz.php` |
+
+## 4. Novac
+
+| Mera | Kako radi | Gde |
+| --- | --- | --- |
+| Jedno mesto za promenu stanja | stanje kartice se menja samo u `TransakcijaRepository` (uplata, potvrda IPS uplate, refundacija, kupovina, stanarina) | `src/TransakcijaRepository.php` |
+| Transakcije baze | svaka promena u `begin_transaction` / `commit`, kod greške `rollback` | isto |
+| Zaključavanje | red kartice se zaključava (`SELECT ... FOR UPDATE`) pre provere stanja; redosled: prvo kartica, pa ostalo – dva istovremena zahteva ne mogu da potroše isti novac | isto |
+| Pravilo stanja | stanje svake kartice = zbir njenih uspešnih transakcija; proverava ga SQL upit iz README-a i automatski test | `tests/test_novac.php` |
+| Platna kartica | čuvaju se samo poslednje 4 cifre; pun broj i CVC se nikad ne upisuju | `dopuna_kartica.php`, `src/PlatniSistem.php` |
+| IPS uplata | ne menja stanje dok je banka ne potvrdi; posle 30 minuta bez potvrde dobija status „isteklo“ | `TransakcijaRepository::potvrdiUplatu()`, `oznaciIstekleUplate()` |
+| Refundacija | samo sopstvena uplata, u roku od 60 minuta i dok se posle nje ništa nije platilo | `TransakcijaRepository::refundirajUplatu()` |
+
+## 5. QR bon i kasa
+
+| Mera | Kako radi | Gde |
+| --- | --- | --- |
+| Potpisan bon | QR sadrži karticu, obrok i vreme, potpisane HMAC-SHA256 ključem iz `config.local.php`; bez ključa bon ne može da se napravi | `src/Bon.php` |
+| Kratko važenje | bon važi 120 s i osvežava se na 60 s, pa snimak ekrana brzo prestaje da važi | `Bon::VAZI_SEKUNDI` |
+| Ponovna provera pri izdavanju | kasa u transakciji, sa zaključanom karticom, ponovo proverava: aktivna kartica, kategorija, radno vreme, jedan obrok iste vrste dnevno, preostali obroci – dve kase ne mogu da izdaju isti poslednji obrok | `src/Kasa.php` |
+
+## 6. Server i greške
+
+| Mera | Kako radi | Gde |
+| --- | --- | --- |
+| Bezbednosna zaglavlja | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (kamera samo za sajt), `Content-Security-Policy` | `.htaccess` u korenu |
+| Strana za greške | korisnik nikad ne vidi PHP grešku ni putanje; greška ide u PHP dnevnik, a prikazuje se `greska.php` (403, 404, 500) | `src/Greske.php`, `greska.php` |
+| Tajne van koda | lozinka baze i ključ za QR bon se na pravom serveru stavljaju u `config.local.php`, koji ne ide na GitHub | `config.sample.php`, `.gitignore` |
+| Dnevnik admin akcija | prijava zaposlenih, blokiranje kartice, promena kategorije, cene, jelovnik, obaveštenja i zaduženja se upisuju (ko, šta, kada, IP); zapisi se ne menjaju i ne brišu | `src/AdminDnevnikRepository.php`, `admin_dnevnik.php` |
+
+## 7. Poznata ograničenja (prototip)
+
+- CSP još dozvoljava `'unsafe-inline'`, jer neki prikazi imaju skripte i `onclick` / `onsubmit` u samom HTML-u.
+  Sledeći korak bi bio premeštanje tih skripti u `js/` i uklanjanje `'unsafe-inline'`.
+- Sajt na XAMPP-u radi preko HTTP-a; na pravom serveru treba HTTPS (kolačić tada sam dobija `Secure`).
+- Banka i IPS su simulacija – nema pravog povezivanja ni potvrde od banke.
+- Lozinke test naloga su javne (README) i služe samo za probu.

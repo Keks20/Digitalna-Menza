@@ -19,6 +19,7 @@ $BOJE_AKCIJA = [
     'kartica' => 'tag-red',
     'kategorija' => 'tag-blue',
     'cene' => 'tag-orange',
+    'jelovnik' => 'tag-orange',
     'obavestenje' => 'tag-green',
     'zaduzenja' => 'tag-blue',
 ];

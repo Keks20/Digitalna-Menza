@@ -4,6 +4,7 @@
  * Izgled je u views/dopuna_ips.view.php.
  *
  * Pri prvom otvaranju upisuje se uplata sa statusom 'ceka_potvrdu' (stanje se još ne menja).
+ * Za blokiranu karticu se QR kod ne pravi (povratak na dopuna.php sa porukom); uplata koja već čeka se odbija.
  * Novac stiže na karticu kad banka javi da je uplata stigla – u prototipu je to dugme
  * "Simuliraj prijem uplate". Administrator uplate samo vidi u listi (admin_uplate.php), ne potvrđuje ih.
  * Uplata koja se ne potvrdi za 30 minuta ističe (status 'isteklo') i student vidi to na dopuna_uspesno.php.
@@ -42,6 +43,17 @@ $student = (new StudentRepository())->read($studentId);
 $kartica = (new KarticaRepository())->read($karticaId);
 $transakcije = new TransakcijaRepository();
 $iznos = (float)$dopuna['iznos'];
+
+// Na blokiranu karticu se ne prima nijedna uplata: IPS QR kod se ne pravi, a uplata koja već čeka se odbija
+if (!$kartica || !$kartica->jeAktivna()) {
+    if ((int)$dopuna['transakcija_id'] !== 0) {
+        $transakcije->odbijUplatu((int)$dopuna['transakcija_id']);
+    }
+    Dopuna::zavrsi();
+    Poruka::postavi('danger', 'Kartica je blokirana – obratite se Studentskom centru. Uplata nije moguća.');
+    header('Location: dopuna.php');
+    exit;
+}
 
 // Uplata koja čeka – pravi se jednom, osvežavanje stranice ne pravi novu
 $transakcijaId = (int)$dopuna['transakcija_id'];

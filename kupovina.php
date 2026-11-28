@@ -162,11 +162,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'kupi'
                 . '). Sa kartice je skinuto ' . Format::novac($ukupno) . '.');
             header('Location: obroci.php');
             exit;
+        } catch (mysqli_sql_exception $e) {
+            // Greška baze je i RuntimeException, pa se hvata prva – njen tekst nije za studenta
+            $greske[] = 'Kupovina trenutno nije uspela. Pokušaj ponovo za par minuta.';
         } catch (RuntimeException $e) {
             // Poruke iz kupiObroke() su pisane za studenta (nema novca, blokirana kartica, ograničenje)
             $greske[] = $e->getMessage();
-        } catch (mysqli_sql_exception $e) {
-            $greske[] = 'Kupovina trenutno nije uspela. Pokušaj ponovo za par minuta.';
         }
     }
 }
