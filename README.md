@@ -15,15 +15,28 @@ Tehnologije: PHP 8 (OOP), MySQL/MariaDB (mysqli, prepared statements), Bootstrap
 
 ## Pokretanje
 
-1. Projekat mora biti u `htdocs` folderu XAMPP-a (npr. `htdocs\menza`).
+1. Iskopiraj projekat u `htdocs` folder XAMPP-a tako da folder bude tačno **`htdocs\menza`**
+   (npr. `C:\xampp\htdocs\menza`). Ime `menza` je bitno: `.htaccess` šalje greške na `/menza/greska.php`.
 2. U XAMPP Control Panel-u uključi **Apache** i **MySQL**.
-3. Otvori `http://localhost/phpmyadmin` → **Import** → izaberi `db/schema.sql` → **Import**.
-   Zatim isto, redom, za `db/seed.sql` (test podaci) i `db/kviz.sql` (40 pitanja za kviz).
-   Ponovni uvoz `schema.sql` briše sve podatke i pravi bazu iznova.
-4. Otvori `http://localhost/menza/`.
+3. Otvori `http://localhost/phpmyadmin` → **Import** i uvezi, **ovim redom**:
+   1. `db/schema.sql` – pravi bazu `menza_db` (ako postoji, briše je i pravi iznova),
+   2. `db/seed.sql` – test podaci i podešavanja (cena za samofinansirajuće = budžetska × 3),
+   3. `db/kviz.sql` – 40 pitanja za kviz.
+4. Otvori `http://localhost/menza/` (studenti) ili `http://localhost/menza/admin_login.php` (admin i kasir).
 
-> Live Server više ne radi za stranice sa PHP-om – sajt se otvara samo preko `localhost`.
-> Ako ti MySQL nije `root` bez lozinke, kopiraj `config.sample.php` u `config.local.php` i promeni podatke.
+> Ako MySQL nije `root` bez lozinke (podrazumevano u XAMPP-u), kopiraj `config.sample.php` u `config.local.php`
+> i u njemu promeni `db_user` / `db_pass` (i `db_host` ako treba). `config.local.php` ne ide na GitHub.
+>
+> Potreban je internet: Bootstrap (izgled), qrcodejs (QR bon i IPS QR) i jsQR (kamera na kasi) se učitavaju sa
+> jsdelivr / cdnjs. Bez interneta stranice rade, ali bez izgleda i bez QR kodova; kasa tada radi ručnim unosom broja kartice.
+>
+> Kamera na kasi (**Provera bonova**) radi samo na `http://localhost/...` ili preko HTTPS-a – pregledač ne daje kameru
+> na običnom `http://` sa druge adrese (npr. `http://192.168.x.x/menza/` sa telefona).
+>
+> PHP ekstenzija GD je potrebna samo za smanjivanje profilne slike na 256 × 256 (u `php.ini` ukloni `;` ispred `extension=gd`
+> i restartuj Apache). Bez GD-a sve ostalo radi, a profilna slika se prima samo kao kvadrat do 1024 px.
+>
+> Live Server ne radi za stranice sa PHP-om – sajt se otvara samo preko `localhost`.
 
 ## Test nalozi
 
@@ -33,10 +46,12 @@ Tehnologije: PHP 8 (OOP), MySQL/MariaDB (mysqli, prepared statements), Bootstrap
 | Ostali studenti (29) | kartice iz tabele `kartice` | `lozinka123` |
 | Blokirana kartica | `0012 3456 3310` | `lozinka123` |
 | Budžet, živi u Kragujevcu (samo ručak) | `0012 3456 3027`, `0012 3456 7781` | `lozinka123` |
-| Samofinansiranje, živi u Kragujevcu (samo ručak, 3× cena) | `0012 3456 1460` | `lozinka123` |
-| Samofinansiranje, van Kragujevca (svi obroci, 3× cena) | `0012 3456 9203` | `lozinka123` |
+| Samofinansiranje, živi u Kragujevcu (samo ručak, cena za samofinansirajuće) | `0012 3456 1460` | `lozinka123` |
+| Samofinansiranje, van Kragujevca (svi obroci, cena za samofinansirajuće) | `0012 3456 9203` | `lozinka123` |
 | Admin | `admin` | `admin123` |
 | Kasir | `kasir` | `kasir123` |
+
+Cena za samofinansirajuće posle uvoza je budžetska × 3; admin je menja na **Jelovnik i cene** (faktor od 1 do 10 ili posebna cena za svaki obrok).
 
 Test platne kartice (simulacija banke): `4242 4242 4242 4242` – plaćanje prolazi,
 `4000 0000 0000 0002` – banka odbija. Datum isteka bilo koji u budućnosti (npr. `12/29`), CVC bilo koje 3 cifre.
@@ -64,7 +79,9 @@ za tekući i prethodni mesec). Pred odbranu je dovoljno ponovo uvesti `schema.sq
 | Dopuna IPS QR | Marko | **Dopuna** → IPS QR → „Simuliraj prijem uplate“ | uplata „Uspešno“; bez potvrde posle 30 minuta „Isteklo“ |
 | Refundacija uplate | Marko | posle dopune: **Istorija** ili **Dopuna** → „Refundiraj“ | radi 60 minuta i samo dok se posle uplate ništa ne plati; u istoriji red „Refundacija“ |
 | Kupovina obroka | Marko | **Kupovina obroka** → tekući ili sledeći mesec → količine → Kupi | novac skinut, obroci na **Moji obroci**; najviše jedan obrok iste vrste po danu do kraja meseca |
-| Kategorije | `0012 3456 3027` (Kragujevac), `0012 3456 9203` (samofinansiranje) | **Kupovina obroka** | Kragujevac: samo ručak; samofinansiranje: 3× cena |
+| Kategorije | `0012 3456 3027` (Kragujevac), `0012 3456 9203` (samofinansiranje) | **Kupovina obroka** | Kragujevac: samo ručak; samofinansiranje: cena za samofinansirajuće (posle uvoza 3× budžetska) |
+| Cene za samofinansirajuće | admin → `0012 3456 9203` | admin: **Jelovnik i cene** → „Uvećanje budžetske cene“ (faktor, cene se računaju dok se kuca) ili „Posebna cena za svaki obrok“ → Sačuvaj cene | student vidi nove cene na **Jelovniku** i **Kupovini**; ručna cena manja od budžetske se odbija; u **Dnevniku** jedan upis („Samofinansiranje: faktor 3 → ručno; Ručak 360 → 400“); već kupljeni obroci zadržavaju staru cenu |
+| Promena cene tokom kupovine | `0012 3456 9203` + admin | student otvori **Kupovinu obroka**, admin u drugom pregledaču promeni cene, student klikne „Kupi“ | „Cena je u međuvremenu promenjena, proveri ponovo.“ sa novim iznosom; ništa nije naplaćeno; drugi klik kupuje po novoj ceni |
 | QR bon i kasa | Marko + kasir | **Moji obroci** → QR; kasir na **Provera bonova** skenira ili upiše `0012 3456 7890` | u radnom vremenu „Potvrdi izdavanje“, drugi put istog dana „već izdat“ |
 | Neiskorišćeni obroci | — | — | ističu poslednjeg dana meseca, novac se ne vraća |
 | Stanarina | Marko | **Smeštaj** → plati sa kartice ili IPS | zaduženje „Plaćeno“, potvrda o plaćanju |
@@ -72,9 +89,12 @@ za tekući i prethodni mesec). Pred odbranu je dovoljno ponovo uvesti `schema.sq
 | Profilna slika | Marko | **Profil** → izaberi sliku → prevuci / uvećaj isečak → **Postavi sliku** | šalje se kvadrat 512 × 512; sa GD-om server čuva 256 × 256 JPG, bez GD-a prihvata samo kvadratnu sliku do 1024 px |
 | Obaveštenja | admin → student | admin na **Uplate i obaveštenja** objavi poruku | studentu broj u zvoncetu |
 | Lična obaveštenja | Marko | otvori zvonce | „Stanarina kasni“ (probni podaci); posle IPS uplate „IPS uplata je stigla“, kad ostanu 1–2 obroka iste vrste „Ostala su ti još 2 ručka“ |
-| Jelovnik | admin | **Jelovnik i cene** → jela → Nacrt / Objavi, Kopiraj od juče, cene | student vidi samo objavljen jelovnik; promene u **Dnevniku** |
+| Jelovnik | admin | **Jelovnik i cene** → jela → Nacrt / Objavi, Kopiraj od juče | student vidi samo objavljen jelovnik; promene u **Dnevniku** |
 | Studenti | admin | **Studenti** → pretraga, kategorija, blokiranje | promena u **Dnevniku**; blokiran student odjavljen na sledećem kliku |
-| Smeštaj (admin) | admin | **Smeštaj** → napravi zaduženja za mesec | novi redovi za sve aktivne ugovore |
+| Filteri i izvoz studenata | admin | **Studenti** → Finansiranje / Prebivalište / U domu (rade zajedno sa pretragom i stranama) → „Izvezi CSV“ | preuzima se `studenti_GGGG-MM-DD.csv` sa celim filtriranim spiskom (sve strane), otvara se u Excelu u kolonama; upis u **Dnevniku** |
+| Smeštaj (admin) | admin | **Smeštaj** → Zaduženja → napravi zaduženja za mesec | novi redovi za sve aktivne ugovore (raskinuti se preskaču) |
+| Dodela sobe | admin → `0012 3456 3027` | **Smeštaj** → **Sobe i ugovori** → pretraga „3027“ → Izaberi → soba sa slobodnim krevetom, godina, cena, važi od/do → Dodeli sobu | soba u spisku dobija zauzet krevet, ugovor u „Aktivni ugovori“, upis u **Dnevniku**; student na **Smeštaju** vidi ugovor, na **Kupovini** sva tri obroka (pre toga samo ručak); „Napravi zaduženja“ pravi stanarinu i za njega, u zvoncetu „Stanarina kasni“ ako je rok prošao; popunjena soba, drugi ugovor istom studentu, od > do, cena 0 se odbijaju |
+| Raskid ugovora | admin → `0012 3456 3027` | **Sobe i ugovori** → „Raskini“ kod ugovora → potvrdi | ugovor važi do danas; neplaćena stanarina za ovaj i ranije mesece ostaje (student je vidi i plaća na **Smeštaju**, ostaje i u zvoncetu), neplaćena za buduće mesece se briše; student iz Kragujevca opet kupuje samo ručak; upis u **Dnevniku** |
 | Kviz | bilo ko | iz menija, ili adresa `kviz.php` bez prijave | 10 pitanja, rezultat na listi najboljih; najviše 5 slanja u 10 minuta |
 
 Posle svega što dira novac, u phpMyAdmin (SQL) mora da vrati **0 redova**:

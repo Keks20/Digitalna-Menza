@@ -11,7 +11,8 @@ USE menza_db;
 -- ---------- Korisnici ----------
 
 -- Kategorija studenta određuje cene i koje obroke sme da kupi:
---   finansiranje: budžet = osnovna cena obroka, samofinansiranje = trostruka cena
+--   finansiranje: budžet = osnovna cena obroka, samofinansiranje = cena iz podešavanja
+--                 (osnovna × faktor ili posebna cena obroka, vidi tabelu podesavanja i src/Cenovnik.php)
 --   prebivaliste: ko živi u Kragujevcu (a nije u studentskom domu) kupuje samo ručak
 CREATE TABLE studenti (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -63,14 +64,27 @@ CREATE TABLE menze (
   kapacitet_dnevno INT UNSIGNED NOT NULL DEFAULT 0
 ) ENGINE=InnoDB;
 
--- Doručak, ručak, večera – sa trenutnom cenom i radnim vremenom
+-- Doručak, ručak, večera – sa trenutnom cenom i radnim vremenom.
+-- cena: budžetska (osnovna) cena; cena_samofinansiranje: posebna cena za samofinansirajuće studente,
+-- koristi se samo kad je podešavanje samofinansiranje_nacin = 'rucno' (NULL dok se ne unese).
 CREATE TABLE tipovi_obroka (
   id TINYINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   naziv VARCHAR(20) NOT NULL UNIQUE,
   cena DECIMAL(8,2) NOT NULL,
+  cena_samofinansiranje DECIMAL(8,2) NULL,
   vreme_od TIME NOT NULL,
   vreme_do TIME NOT NULL,
-  CONSTRAINT chk_tipovi_cena CHECK (cena > 0)
+  CONSTRAINT chk_tipovi_cena CHECK (cena > 0),
+  CONSTRAINT chk_tipovi_cena_sf CHECK (cena_samofinansiranje IS NULL OR cena_samofinansiranje > 0)
+) ENGINE=InnoDB;
+
+-- Podešavanja aplikacije koja menja administrator (ključ → vrednost):
+--   samofinansiranje_nacin  'faktor' (budžetska cena × faktor) ili 'rucno' (tipovi_obroka.cena_samofinansiranje)
+--   samofinansiranje_faktor npr. '3' ili '2.5' (od 1 do 10, korak 0,5)
+CREATE TABLE podesavanja (
+  kljuc VARCHAR(50) PRIMARY KEY,
+  vrednost VARCHAR(255) NOT NULL,
+  izmenjeno DATETIME NULL
 ) ENGINE=InnoDB;
 
 -- Jedan red = jedno jelo u ponudi (menza + dan + obrok); posno = 1 za posno jelo

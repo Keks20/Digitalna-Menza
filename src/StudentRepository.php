@@ -100,10 +100,15 @@ class StudentRepository extends BaseRepository
     // Admin "Studenti": pretraga studenata sa njihovim karticama
     // =================================================================
 
+    /** Filter „u domu“: da = ima aktivan ugovor, ne = nema */
+    public const FILTER_DOM = ['da', 'ne'];
+
     /**
      * Studenti sa karticom, po prezimenu i imenu.
      * Uslovi: ['q' => ime, prezime, broj indeksa ili broj kartice (sa razmacima ili bez),
-     *          'status' => '' | 'aktivna' | 'blokirana', 'limit' => 20, 'offset' => 0]
+     *          'status' => '' | 'aktivna' | 'blokirana',
+     *          'finansiranje' => '' | 'budzet' | 'samofinansiranje', 'prebivaliste' => '' | 'kragujevac' | 'van_kragujevca',
+     *          'dom' => '' | 'da' | 'ne', 'limit' => 20, 'offset' => 0]
      * Vraća [['id', 'ime', 'prezime', 'broj_indeksa', 'ustanova', 'email', 'finansiranje', 'prebivaliste', 'u_domu',
      *         'kartica_id', 'broj_kartice', 'stanje', 'status'], ...]
      */
@@ -127,6 +132,31 @@ class StudentRepository extends BaseRepository
         $vrednosti[] = $limit;
         $vrednosti[] = $offset;
         $stmt->bind_param($tipovi, ...$vrednosti);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    }
+
+    /**
+     * Ceo spisak koji odgovara pretrazi i filterima, bez strana – za izvoz u CSV (isti uslovi kao pretraga()).
+     * Vraća [['broj_indeksa', 'ime', 'prezime', 'ustanova', 'email', 'telefon', 'broj_kartice', 'status',
+     *         'finansiranje', 'prebivaliste', 'u_domu', 'stanje'], ...]
+     */
+    public function zaIzvoz(array $uslovi = []): array
+    {
+        [$where, $tipovi, $vrednosti] = $this->uslovPretrage($uslovi);
+        $stmt = $this->conn->prepare(
+            "SELECT s.broj_indeksa, s.ime, s.prezime, s.ustanova, s.email, s.telefon, k.broj_kartice, k.status,
+                    s.finansiranje, s.prebivaliste,
+                    EXISTS(SELECT 1 FROM smestaj_ugovori u WHERE u.student_id = s.id AND u.aktivan = 1) AS u_domu,
+                    k.stanje
+             FROM studenti s
+             JOIN kartice k ON k.student_id = s.id
+             WHERE $where
+             ORDER BY s.prezime, s.ime, s.id"
+        );
+        if ($tipovi !== '') {
+            $stmt->bind_param($tipovi, ...$vrednosti);
+        }
         $stmt->execute();
         return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     }
@@ -186,6 +216,29 @@ class StudentRepository extends BaseRepository
             $where .= ' AND k.status = ?';
             $tipovi .= 's';
             $vrednosti[] = $status;
+        }
+
+        // Kategorija: vrednosti samo iz dozvoljenih (bela lista), i one idu kroz parametre
+        $finansiranje = (string)($uslovi['finansiranje'] ?? '');
+        if (isset(Student::FINANSIRANJA[$finansiranje])) {
+            $where .= ' AND s.finansiranje = ?';
+            $tipovi .= 's';
+            $vrednosti[] = $finansiranje;
+        }
+
+        $prebivaliste = (string)($uslovi['prebivaliste'] ?? '');
+        if (isset(Student::PREBIVALISTA[$prebivaliste])) {
+            $where .= ' AND s.prebivaliste = ?';
+            $tipovi .= 's';
+            $vrednosti[] = $prebivaliste;
+        }
+
+        // U domu = ima aktivan ugovor o smeštaju (isto kao kolona u_domu u spisku)
+        $dom = (string)($uslovi['dom'] ?? '');
+        if ($dom === 'da') {
+            $where .= ' AND EXISTS(SELECT 1 FROM smestaj_ugovori u WHERE u.student_id = s.id AND u.aktivan = 1)';
+        } elseif ($dom === 'ne') {
+            $where .= ' AND NOT EXISTS(SELECT 1 FROM smestaj_ugovori u WHERE u.student_id = s.id AND u.aktivan = 1)';
         }
 
         return [$where, $tipovi, $vrednosti];

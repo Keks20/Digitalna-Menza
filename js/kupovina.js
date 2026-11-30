@@ -43,6 +43,8 @@
     });
     const posle = stanje - ukupno;
     document.getElementById('pregledUkupno').textContent = novac(ukupno);
+    // Iznos koji student vidi ide uz formu – server odbija kupovinu ako se cena u međuvremenu promenila
+    document.getElementById('ukupnoPrikazano').value = ukupno.toFixed(2);
     const pregledStanje = document.getElementById('pregledStanje');
     pregledStanje.textContent = novac(posle);
     pregledStanje.classList.toggle('amount-red', posle < 0);

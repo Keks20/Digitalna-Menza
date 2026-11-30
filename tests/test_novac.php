@@ -8,6 +8,8 @@
  * (uplata, IPS uplata i potvrda, kupovina obroka, stanarina, refundacija) i greške koje ne smeju da promene stanje
  * (nema novca, refundacija posle kupovine, dupla potvrda, blokirana kartica). Posle svakog koraka proverava pravilo:
  *   stanje kartice = zbir njenih uspešnih transakcija.
+ * Cene za samofinansirajuće (src/Cenovnik.php): promena faktora ne menja ranije kupljene obroke, ručna cena se naplaćuje,
+ * kupovina sa zastarelim iznosom se odbija. Podešavanja i cene obroka se na kraju vraćaju na početne.
  * Na kraju proverava isto pravilo za sve kartice u bazi i briše privremene podatke.
  *
  * Izlaz: OK / GREŠKA za svaku proveru; kod izlaza 0 kad je sve prošlo, 1 kad nije.
@@ -19,6 +21,8 @@ if (PHP_SAPI !== 'cli') {
 
 require_once __DIR__ . '/../src/Database.php';
 require_once __DIR__ . '/../src/TransakcijaRepository.php';
+require_once __DIR__ . '/../src/StudentRepository.php';
+require_once __DIR__ . '/../src/Cenovnik.php';
 
 $conn = Database::getInstance();
 $repo = new TransakcijaRepository();
@@ -111,6 +115,17 @@ $zaduzenjeId = $conn->insert_id;
 $sledeciMesec = date('Y-m-01', strtotime('first day of next month'));
 $cenaRucka = (float)$conn->query('SELECT cena FROM tipovi_obroka WHERE id = 2')->fetch_row()[0];
 
+// Početna podešavanja i cene obroka – vraćaju se na kraju testa
+$pocetnaPodesavanja = (new PodesavanjaRepository())->sva();
+$pocetneCene = $conn->query('SELECT id, cena, cena_samofinansiranje FROM tipovi_obroka')->fetch_all(MYSQLI_ASSOC);
+
+/** Cena po obroku zapamćena u paketu kupljenom datom transakcijom */
+function cenaUPaketu(int $transakcijaId): float
+{
+    global $conn;
+    return round((float)$conn->query('SELECT cena_po_obroku FROM kupljeni_obroci WHERE transakcija_id = ' . $transakcijaId)->fetch_row()[0], 2);
+}
+
 echo 'Test novca – privremena kartica ' . $brojKartice . PHP_EOL;
 
 try {
@@ -164,6 +179,64 @@ try {
     });
     proveriStanje($karticaId, $stanjePosleStanarine, 'posle odbijenog plaćanja');
 
+    // ---------- Cene za samofinansirajuće ----------
+    echo PHP_EOL . 'Cene za samofinansirajuće: faktor' . PHP_EOL;
+    $conn->query("UPDATE studenti SET finansiranje = 'samofinansiranje' WHERE id = " . (int)$studentId);
+    $sf = (new StudentRepository())->read($studentId);
+    $budzetski = new Student(['finansiranje' => 'budzet']);
+    $cenovnik = Cenovnik::ucitaj(true);
+    $budzetske = [];
+    foreach ($cenovnik->tipovi() as $tip) {
+        $budzetske[(int)$tip->id] = $cenovnik->budzetskaCena((int)$tip->id);
+    }
+
+    Cenovnik::sacuvaj('faktor', 3, $budzetske, []);
+    $cenaF3 = Cenovnik::ucitaj(true)->cenaZa($sf, 1);
+    proveri('faktor 3: doručak za samofinansirajuće = 3 × budžetska (' . $cenaF3 . ')', abs($cenaF3 - 3 * $budzetske[1]) < 0.005);
+    proveri('faktor 3: student na budžetu plaća budžetsku cenu', abs(Cenovnik::ucitaj()->cenaZa($budzetski, 1) - $budzetske[1]) < 0.005);
+    $txF3 = $repo->kupiObroke($karticaId, $sledeciMesec, [1 => ['kolicina' => 2, 'cena' => $cenaF3]], 31, 'Test: 2 doručka, faktor 3', 2 * $cenaF3);
+    $stanjeSf = $stanjePosleStanarine - 2 * $cenaF3;
+    proveriStanje($karticaId, $stanjeSf, 'posle kupovine 2 doručka po faktoru 3');
+
+    Cenovnik::sacuvaj('faktor', 2.5, $budzetske, []);
+    $cenaF25 = Cenovnik::ucitaj(true)->cenaZa($sf, 1);
+    proveri('faktor 2,5: nova cena doručka = 2,5 × budžetska (' . $cenaF25 . ')', abs($cenaF25 - round(2.5 * $budzetske[1], 2)) < 0.005);
+    proveri('promena faktora ne menja ranije kupljene obroke (' . cenaUPaketu($txF3) . ')', abs(cenaUPaketu($txF3) - $cenaF3) < 0.005);
+    $txF25 = $repo->kupiObroke($karticaId, $sledeciMesec, [1 => ['kolicina' => 1, 'cena' => $cenaF25]], 31, 'Test: 1 doručak, faktor 2,5', $cenaF25);
+    proveri('nova kupovina plaća novu cenu (' . cenaUPaketu($txF25) . ')', abs(cenaUPaketu($txF25) - $cenaF25) < 0.005);
+    $stanjeSf -= $cenaF25;
+    proveriStanje($karticaId, $stanjeSf, 'posle kupovine 1 doručka po faktoru 2,5');
+
+    echo PHP_EOL . 'Cene za samofinansirajuće: ručno' . PHP_EOL;
+    $rucne = [1 => $budzetske[1] + 100, 2 => $budzetske[2] + 200, 3 => $budzetske[3] + 150];
+    Cenovnik::sacuvaj('rucno', 2.5, $budzetske, $rucne);
+    $cenaRucno = Cenovnik::ucitaj(true)->cenaZa($sf, 3);
+    proveri('ručno: večera za samofinansirajuće = ručna cena (' . $cenaRucno . ')', abs($cenaRucno - $rucne[3]) < 0.005);
+    proveri('ručno: student na budžetu i dalje plaća budžetsku cenu', abs(Cenovnik::ucitaj()->cenaZa($budzetski, 3) - $budzetske[3]) < 0.005);
+    $txRucno = $repo->kupiObroke($karticaId, $sledeciMesec, [3 => ['kolicina' => 2, 'cena' => $cenaRucno]], 31, 'Test: 2 večere, ručno', 2 * $cenaRucno);
+    proveri('kupovina u ručnom režimu plaća ručnu cenu (' . cenaUPaketu($txRucno) . ')', abs(cenaUPaketu($txRucno) - $rucne[3]) < 0.005);
+    $stanjeSf -= 2 * $cenaRucno;
+    proveriStanje($karticaId, $stanjeSf, 'posle kupovine 2 večere po ručnoj ceni');
+
+    Cenovnik::sacuvaj('faktor', 3, $budzetske, []);
+    $posleVracanja = Cenovnik::ucitaj(true);
+    proveri('povratak na faktor: ručne cene ostaju u bazi', abs((float)$posleVracanja->rucnaCena(3) - $rucne[3]) < 0.005);
+    proveri('povratak na faktor: važi budžetska × faktor', abs($posleVracanja->cenaZa($sf, 3) - 3 * $budzetske[3]) < 0.005);
+
+    echo PHP_EOL . 'Kupovina sa zastarelim iznosom' . PHP_EOL;
+    $videnaCena = Cenovnik::ucitaj()->cenaZa($sf, 3);          // student je otvorio stranicu
+    Cenovnik::sacuvaj('faktor', 4, $budzetske, []);              // administrator je u međuvremenu promenio faktor
+    $trenutnaCena = Cenovnik::ucitaj(true)->cenaZa($sf, 3);
+    try {
+        $repo->kupiObroke($karticaId, $sledeciMesec, [3 => ['kolicina' => 1, 'cena' => $trenutnaCena]], 31, 'Test: zastareo iznos', $videnaCena);
+        proveri('kupovina sa zastarelim iznosom – odbijeno', false);
+    } catch (PromenjenaCenaException $e) {
+        proveri('kupovina sa zastarelim iznosom – odbijeno („' . $e->getMessage() . '“, nov iznos ' . $e->noviIznos . ')',
+            abs($e->noviIznos - $trenutnaCena) < 0.005);
+    }
+    proveriStanje($karticaId, $stanjeSf, 'odbijena kupovina sa zastarelim iznosom ne menja stanje');
+    $stanjePosleStanarine = $stanjeSf;
+
     // ---------- Blokirana kartica ----------
     echo PHP_EOL . 'Blokirana kartica' . PHP_EOL;
     $ipsBlokirana = $repo->zabeleziUplatu($karticaId, 500, 'ips_qr', 'ceka_potvrdu', 'Test: IPS na blokiranu');
@@ -181,6 +254,15 @@ try {
 } catch (Throwable $e) {
     proveri('neočekivana greška: ' . get_class($e) . ': ' . $e->getMessage(), false);
 } finally {
+    // ---------- Povratak podešavanja i cena obroka ----------
+    foreach ($pocetnaPodesavanja as $kljuc => $vrednost) {
+        (new PodesavanjaRepository())->postavi($kljuc, $vrednost);
+    }
+    foreach ($pocetneCene as $red) {
+        (new TipObrokaRepository())->postaviCene((int)$red['id'], (float)$red['cena'],
+            $red['cena_samofinansiranje'] === null ? null : (float)$red['cena_samofinansiranje']);
+    }
+
     // ---------- Brisanje privremenih podataka ----------
     $conn->query('DELETE FROM smestaj_zaduzenja WHERE ugovor_id = ' . (int)$ugovorId);
     $conn->query('DELETE FROM smestaj_ugovori WHERE id = ' . (int)$ugovorId);
@@ -202,6 +284,9 @@ $neslaganja = $conn->query(
 proveri('stanje svake kartice = zbir njenih uspešnih transakcija (' . $neslaganja . ' neslaganja)', $neslaganja === 0);
 $ostalo = $conn->query('SELECT COUNT(*) FROM kartice WHERE id = ' . (int)$karticaId)->fetch_row()[0];
 proveri('privremeni podaci su obrisani', (int)$ostalo === 0);
+$ceneSada = $conn->query('SELECT id, cena, cena_samofinansiranje FROM tipovi_obroka')->fetch_all(MYSQLI_ASSOC);
+proveri('podešavanja i cene obroka su vraćeni na početne',
+    (new PodesavanjaRepository())->sva() == $pocetnaPodesavanja && $ceneSada == $pocetneCene);
 
 echo PHP_EOL . ($neuspelih === 0 ? 'Sve provere su prošle' : 'Neuspelih provera: ' . $neuspelih) . ' (' . $brojProvera . ' ukupno).' . PHP_EOL;
 exit($neuspelih === 0 ? 0 : 1);

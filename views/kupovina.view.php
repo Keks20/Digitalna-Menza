@@ -50,6 +50,11 @@ $naziviMenzi = array_map(fn($m) => preg_replace('/^Menza\s+/u', '', $m['naziv'])
       <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
       <input type="hidden" name="akcija" value="kupi" />
       <input type="hidden" name="mesec" value="<?php echo htmlspecialchars($mesec); ?>" />
+      <!-- Iznos koji je student video (upisuje js/kupovina.js) i cene sa stranice – server ih samo poredi sa trenutnim cenama -->
+      <input type="hidden" name="ukupno_prikazano" id="ukupnoPrikazano" value="" />
+      <?php foreach ($obroci as $tipId => $o): ?>
+        <input type="hidden" name="cena_prikazana[<?php echo (int)$tipId; ?>]" value="<?php echo htmlspecialchars((string)$o['cena']); ?>" />
+      <?php endforeach; ?>
 
       <div class="row g-3 g-lg-4 align-items-start">
         <div class="col-lg-7">
@@ -67,7 +72,7 @@ $naziviMenzi = array_map(fn($m) => preg_replace('/^Menza\s+/u', '', $m['naziv'])
               <?php echo ikonica('korisnik'); ?>
               <p>
                 <strong><?php echo htmlspecialchars($student->nazivKategorije()); ?></strong><br />
-                <?php echo htmlspecialchars($student->opisKategorije()); ?>
+                <?php echo htmlspecialchars($opisKategorije); ?>
               </p>
             </div>
 

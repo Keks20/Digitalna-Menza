@@ -132,7 +132,7 @@ $opisPolja = function (string $forma, string $idGresaka, string $napomena = '') 
           <div class="note-box mt-3">
             <?php echo ikonica('info'); ?>
             <p>
-              <?php echo htmlspecialchars($student->opisKategorije()); ?>
+              <?php echo htmlspecialchars($opisKategorije); ?>
               Ime, indeks i kategoriju menja Studentski centar.
             </p>
           </div>

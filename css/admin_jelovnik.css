@@ -81,6 +81,84 @@
   font-size: 14px;
 }
 
+/* ---------- Cene obroka: budžetska i cena za samofinansirajuće ---------- */
+.price-subtitle {
+  margin: 0 0 10px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sf-box {
+  margin: 4px 0 20px;
+  padding: 16px 0 0;
+  border-top: 1px solid #e8ebf1;
+}
+
+.sf-option + .sf-option {
+  margin-top: 10px;
+}
+
+.sf-option .form-check-label {
+  font-size: 14.5px;
+}
+
+.sf-details {
+  margin: 8px 0 4px 24px;
+}
+
+/* Prikazuju se samo polja izabranog načina (radi i bez JavaScript-a) */
+.sf-box:has(#nacin-rucno:checked) .sf-faktor,
+.sf-box:has(#nacin-faktor:checked) .sf-rucno {
+  display: none;
+}
+
+.sf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sf-row + .sf-row {
+  margin-top: 8px;
+}
+
+.sf-row label {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.sf-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sf-input {
+  width: 110px;
+  height: 40px;
+  text-align: right;
+}
+
+.sf-input[readonly] {
+  background-color: #f3f5f8;
+  color: var(--text);
+}
+
+.sf-unit {
+  width: 30px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.sf-hint {
+  margin: 8px 0 0 !important;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 /* ---------- Status nedelje ---------- */
 .status-list {
   margin: 0;

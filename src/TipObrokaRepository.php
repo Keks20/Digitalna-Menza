@@ -32,6 +32,17 @@ class TipObrokaRepository extends BaseRepository
     }
 
     /**
+     * Budžetska cena i ručna cena za samofinansirajuće ($cenaSamofinansiranje = null: nije uneta).
+     * Poziva se iz Cenovnik::sacuvaj(), u transakciji zajedno sa podešavanjima.
+     */
+    public function postaviCene(int $id, float $cena, ?float $cenaSamofinansiranje): bool
+    {
+        $stmt = $this->conn->prepare('UPDATE tipovi_obroka SET cena = ?, cena_samofinansiranje = ? WHERE id = ?');
+        $stmt->bind_param('ddi', $cena, $cenaSamofinansiranje, $id);
+        return $stmt->execute();
+    }
+
+    /**
      * Vraća listu TipObroka objekata (doručak, ručak, večera) po redu.
      */
     public function list(array $conditions = [])

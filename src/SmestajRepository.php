@@ -4,7 +4,8 @@ require_once __DIR__ . '/BaseRepository.php';
 require_once __DIR__ . '/SmestajZaduzenje.php';
 
 /**
- * Zaduženja za stanarinu (tabela smestaj_zaduzenja, uz podatke iz ugovora i sobe).
+ * Zaduženja za stanarinu (tabela smestaj_zaduzenja, uz podatke iz ugovora i sobe),
+ * sobe i ugovori o smeštaju (dodela sobe i raskid ugovora na admin_smestaj.php).
  */
 class SmestajRepository extends BaseRepository
 {
@@ -58,7 +59,8 @@ class SmestajRepository extends BaseRepository
     /**
      * Zaduženje za karticu "Stanarina" na početnoj:
      * najstarije neplaćeno, a ako je sve plaćeno – zaduženje za tekući mesec.
-     * Vraća null ako student ne živi u domu.
+     * Neplaćeno zaduženje se prikazuje i posle raskida ugovora (student ga i dalje duguje).
+     * Vraća null ako student ne živi u domu i ništa ne duguje.
      */
     public function tekuceZaduzenje(int $studentId): ?SmestajZaduzenje
     {
@@ -67,8 +69,8 @@ class SmestajRepository extends BaseRepository
              FROM smestaj_zaduzenja z
              JOIN smestaj_ugovori u ON u.id = z.ugovor_id
              JOIN sobe s ON s.id = u.soba_id
-             WHERE u.student_id = ? AND u.aktivan = 1
-               AND (z.placeno = 0 OR z.mesec = DATE_FORMAT(CURDATE(), \'%Y-%m-01\'))
+             WHERE u.student_id = ?
+               AND (z.placeno = 0 OR (u.aktivan = 1 AND z.mesec = DATE_FORMAT(CURDATE(), \'%Y-%m-01\')))
              ORDER BY z.placeno ASC, z.mesec ASC
              LIMIT 1'
         );
@@ -212,6 +214,230 @@ class SmestajRepository extends BaseRepository
             'ukupno' => (float)$row['ukupno'],
             'naplaceno' => (float)$row['naplaceno'],
         ];
+    }
+
+    // =================================================================
+    // Admin – sobe i ugovori (admin_smestaj.php?deo=sobe)
+    // =================================================================
+
+    /**
+     * Sve sobe po domu, paviljonu i broju, sa popunjenošću (zauzeto = broj aktivnih ugovora):
+     * [['id', 'dom', 'paviljon', 'broj', 'broj_kreveta', 'zauzeto'], ...]
+     */
+    public function sobe(): array
+    {
+        $result = $this->conn->query(
+            'SELECT s.id, s.dom, s.paviljon, s.broj, s.broj_kreveta, COUNT(u.id) AS zauzeto
+             FROM sobe s
+             LEFT JOIN smestaj_ugovori u ON u.soba_id = s.id AND u.aktivan = 1
+             GROUP BY s.id, s.dom, s.paviljon, s.broj, s.broj_kreveta
+             ORDER BY s.dom, s.paviljon, s.broj'
+        );
+        $sobe = $result->fetch_all(MYSQLI_ASSOC);
+        foreach ($sobe as &$soba) {
+            $soba['broj_kreveta'] = (int)$soba['broj_kreveta'];
+            $soba['zauzeto'] = (int)$soba['zauzeto'];
+        }
+        return $sobe;
+    }
+
+    /**
+     * Aktivni ugovori sa studentom, karticom i sobom, po domu i sobi:
+     * [['id', 'student_id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice', 'dom', 'paviljon', 'soba',
+     *   'skolska_godina', 'mesecna_cena', 'vazi_od', 'vazi_do'], ...]
+     */
+    public function aktivniUgovori(): array
+    {
+        $result = $this->conn->query(
+            'SELECT u.id, u.student_id, st.ime, st.prezime, st.broj_indeksa, k.broj_kartice,
+                    s.dom, s.paviljon, s.broj AS soba, u.skolska_godina, u.mesecna_cena, u.vazi_od, u.vazi_do
+             FROM smestaj_ugovori u
+             JOIN studenti st ON st.id = u.student_id
+             LEFT JOIN kartice k ON k.student_id = st.id
+             JOIN sobe s ON s.id = u.soba_id
+             WHERE u.aktivan = 1
+             ORDER BY s.dom, s.paviljon, s.broj, st.prezime, st.ime'
+        );
+        return $result->fetch_all(MYSQLI_ASSOC);
+    }
+
+    /**
+     * Studenti bez aktivnog ugovora (za dodelu sobe), po prezimenu; pretraga po imenu, indeksu ili broju kartice.
+     * Vraća [['id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice', 'prebivaliste'], ...] – najviše $limit.
+     */
+    public function studentiBezUgovora(string $pretraga, int $limit = 10): array
+    {
+        $sql = 'SELECT st.id, st.ime, st.prezime, st.broj_indeksa, k.broj_kartice, st.prebivaliste
+                FROM studenti st
+                LEFT JOIN kartice k ON k.student_id = st.id
+                WHERE NOT EXISTS (SELECT 1 FROM smestaj_ugovori u WHERE u.student_id = st.id AND u.aktivan = 1)';
+        $tipovi = '';
+        $vrednosti = [];
+
+        $pretraga = trim($pretraga);
+        if ($pretraga !== '') {
+            // % i _ iz unosa se traže kao obični znaci; broj kartice se traži samo po ciframa
+            $tekst = '%' . addcslashes($pretraga, '\\%_') . '%';
+            $cifre = preg_replace('/\D/', '', $pretraga);
+            $sql .= ' AND (CONCAT(st.ime, \' \', st.prezime) LIKE ? OR CONCAT(st.prezime, \' \', st.ime) LIKE ? OR st.broj_indeksa LIKE ?'
+                  . ($cifre !== '' ? ' OR k.broj_kartice LIKE ?' : '') . ')';
+            $tipovi .= 'sss';
+            array_push($vrednosti, $tekst, $tekst, $tekst);
+            if ($cifre !== '') {
+                $tipovi .= 's';
+                $vrednosti[] = '%' . $cifre . '%';
+            }
+        }
+
+        $sql .= ' ORDER BY st.prezime, st.ime, st.id LIMIT ?';
+        $tipovi .= 'i';
+        $vrednosti[] = $limit;
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param($tipovi, ...$vrednosti);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    }
+
+    /** Jedan student za formu dodele: ['id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice', 'ima_ugovor'] ili null */
+    public function studentZaDodelu(int $studentId): ?array
+    {
+        $stmt = $this->conn->prepare(
+            'SELECT st.id, st.ime, st.prezime, st.broj_indeksa, k.broj_kartice,
+                    EXISTS(SELECT 1 FROM smestaj_ugovori u WHERE u.student_id = st.id AND u.aktivan = 1) AS ima_ugovor
+             FROM studenti st
+             LEFT JOIN kartice k ON k.student_id = st.id
+             WHERE st.id = ?'
+        );
+        $stmt->bind_param('i', $studentId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        return $row ?: null;
+    }
+
+    /** Mesečna cena iz poslednjeg ugovora (predlog u formi za dodelu) ili null kad ugovora nema */
+    public function poslednjaMesecnaCena(): ?float
+    {
+        $row = $this->conn->query('SELECT mesecna_cena FROM smestaj_ugovori ORDER BY id DESC LIMIT 1')->fetch_assoc();
+        return $row ? (float)$row['mesecna_cena'] : null;
+    }
+
+    /**
+     * Dodela sobe: novi aktivan ugovor. $podaci: ['student_id', 'soba_id', 'skolska_godina', 'mesecna_cena', 'vazi_od', 'vazi_do']
+     * (format i opsezi su provereni na stranici).
+     *
+     * U jednoj transakciji baze, redom zaključava red studenta pa red sobe (SELECT … FOR UPDATE) i tek onda proverava:
+     * student nema drugi aktivan ugovor, soba ima slobodan krevet. Tako dva administratora u isto vreme
+     * ne mogu da popune isti poslednji krevet niti da istom studentu daju dve sobe.
+     *
+     * Vraća ['ugovor_id', 'student' => 'Ime Prezime (indeks)', 'soba' => 'Dom 1 · A 110'].
+     * Baca RuntimeException sa porukom za administratora.
+     */
+    public function dodeliSobu(array $podaci): array
+    {
+        $studentId = (int)$podaci['student_id'];
+        $sobaId = (int)$podaci['soba_id'];
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare('SELECT ime, prezime, broj_indeksa FROM studenti WHERE id = ? FOR UPDATE');
+            $stmt->bind_param('i', $studentId);
+            $stmt->execute();
+            $student = $stmt->get_result()->fetch_assoc();
+            if (!$student) {
+                throw new RuntimeException('Student ne postoji.');
+            }
+
+            $stmt = $this->conn->prepare('SELECT dom, paviljon, broj, broj_kreveta FROM sobe WHERE id = ? FOR UPDATE');
+            $stmt->bind_param('i', $sobaId);
+            $stmt->execute();
+            $soba = $stmt->get_result()->fetch_assoc();
+            if (!$soba) {
+                throw new RuntimeException('Soba ne postoji.');
+            }
+            $opisSobe = $soba['dom'] . ' · ' . $soba['paviljon'] . ' ' . $soba['broj'];
+            $opisStudenta = $student['ime'] . ' ' . $student['prezime'] . ' (' . $student['broj_indeksa'] . ')';
+
+            $stmt = $this->conn->prepare('SELECT COUNT(*) AS broj FROM smestaj_ugovori WHERE student_id = ? AND aktivan = 1');
+            $stmt->bind_param('i', $studentId);
+            $stmt->execute();
+            if ((int)$stmt->get_result()->fetch_assoc()['broj'] > 0) {
+                throw new RuntimeException($opisStudenta . ' već ima aktivan ugovor – prvo ga raskini.');
+            }
+
+            $stmt = $this->conn->prepare('SELECT COUNT(*) AS broj FROM smestaj_ugovori WHERE soba_id = ? AND aktivan = 1');
+            $stmt->bind_param('i', $sobaId);
+            $stmt->execute();
+            if ((int)$stmt->get_result()->fetch_assoc()['broj'] >= (int)$soba['broj_kreveta']) {
+                throw new RuntimeException('Soba ' . $opisSobe . ' je popunjena (' . (int)$soba['broj_kreveta'] . ' od '
+                    . (int)$soba['broj_kreveta'] . ' kreveta). Izaberi drugu sobu.');
+            }
+
+            $stmt = $this->conn->prepare(
+                'INSERT INTO smestaj_ugovori (student_id, soba_id, skolska_godina, mesecna_cena, vazi_od, vazi_do, aktivan)
+                 VALUES (?, ?, ?, ?, ?, ?, 1)'
+            );
+            $stmt->bind_param('iisdss', $studentId, $sobaId, $podaci['skolska_godina'], $podaci['mesecna_cena'],
+                $podaci['vazi_od'], $podaci['vazi_do']);
+            $stmt->execute();
+            $ugovorId = $this->conn->insert_id;
+
+            $this->conn->commit();
+            return ['ugovor_id' => $ugovorId, 'student' => $opisStudenta, 'soba' => $opisSobe];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
+        }
+    }
+
+    /**
+     * Raskid ugovora: aktivan = 0, važi do = danas. Neplaćena zaduženja za tekući i ranije mesece ostaju
+     * (student ih i dalje duguje), a neplaćena zaduženja za buduće mesece se brišu. Plaćena zaduženja se ne diraju.
+     * Sve u jednoj transakciji, sa zaključanim redom ugovora.
+     *
+     * Vraća ['student' => 'Ime Prezime (indeks)', 'soba' => 'Dom 1 · A 214', 'obrisano' => 1].
+     * Baca RuntimeException kad ugovor ne postoji ili je već raskinut.
+     */
+    public function raskiniUgovor(int $ugovorId): array
+    {
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare(
+                'SELECT u.aktivan, st.ime, st.prezime, st.broj_indeksa, s.dom, s.paviljon, s.broj
+                 FROM smestaj_ugovori u
+                 JOIN studenti st ON st.id = u.student_id
+                 JOIN sobe s ON s.id = u.soba_id
+                 WHERE u.id = ? FOR UPDATE'
+            );
+            $stmt->bind_param('i', $ugovorId);
+            $stmt->execute();
+            $ugovor = $stmt->get_result()->fetch_assoc();
+            if (!$ugovor || !(int)$ugovor['aktivan']) {
+                throw new RuntimeException('Ugovor ne postoji ili je već raskinut.');
+            }
+
+            $stmt = $this->conn->prepare('UPDATE smestaj_ugovori SET aktivan = 0, vazi_do = CURDATE() WHERE id = ?');
+            $stmt->bind_param('i', $ugovorId);
+            $stmt->execute();
+
+            $stmt = $this->conn->prepare(
+                'DELETE FROM smestaj_zaduzenja
+                 WHERE ugovor_id = ? AND placeno = 0 AND mesec > DATE_FORMAT(CURDATE(), \'%Y-%m-01\')'
+            );
+            $stmt->bind_param('i', $ugovorId);
+            $stmt->execute();
+            $obrisano = $stmt->affected_rows;
+
+            $this->conn->commit();
+            return [
+                'student' => $ugovor['ime'] . ' ' . $ugovor['prezime'] . ' (' . $ugovor['broj_indeksa'] . ')',
+                'soba' => $ugovor['dom'] . ' · ' . $ugovor['paviljon'] . ' ' . $ugovor['broj'],
+                'obrisano' => $obrisano,
+            ];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
+        }
     }
 
     /**
