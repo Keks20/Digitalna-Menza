@@ -1,27 +1,33 @@
 <?php
 /**
  * LOGIKA: admin – smeštaj: ko je platio stanarinu za mesec, pravljenje mesečnih zaduženja,
- * sobe i ugovori (dodela sobe i raskid ugovora).
+ * sobe i ugovori (dodela sobe, premeštaj u drugu sobu i raskid ugovora).
  * Izgled je u views/admin_smestaj.view.php. Samo za ulogu admin.
  *
  * Adresa: admin_smestaj.php                                           – zaduženja, tekući mesec, svi
  *         admin_smestaj.php?mesec=2026-10-01&status=kasni&dom=Dom+1&q=Marko
  *         admin_smestaj.php?deo=sobe                                  – sobe i ugovori
  *         admin_smestaj.php?deo=sobe&trazi=Marko&student=12           – pretraga studenata bez ugovora i izabran student
+ *         admin_smestaj.php?deo=sobe&premesti=5                       – premeštaj studenta iz aktivnog ugovora 5 u drugu sobu
  *
  * Forma za nova zaduženja šalje POST: akcija=napravi_zaduzenja, mesec, csrf_token
  * (može samo za tekući i sledeći mesec; ugovori koji već imaju zaduženje se preskaču).
  *
  * Dodela sobe – POST: akcija=dodeli, student_id, soba_id, skolska_godina ("2026/27"), mesecna_cena, vazi_od, vazi_do
- * ('Y-m-d'), csrf_token. Server proverava: student postoji i nema drugi aktivan ugovor, soba postoji i ima slobodan krevet,
- * važi od ≤ važi do, važi do nije u prošlosti, cena > 0 (najviše NAJVISA_STANARINA), školska godina "GGGG/GG" (uzastopne).
- * Popunjenost i postojeći ugovor se ponovo proveravaju u transakciji sa zaključanim studentom i sobom
+ * ('Y-m-d'), csrf_token. Server proverava: student postoji, na budžetu je i ne živi u Kragujevcu (Student::imaPravoNaDom),
+ * nema drugi aktivan ugovor, soba postoji i ima slobodan krevet, važi od ≤ važi do, važi do nije u prošlosti,
+ * cena > 0 (najviše NAJVISA_STANARINA), školska godina "GGGG/GG" (uzastopne).
+ * Kategorija, popunjenost i postojeći ugovor se ponovo proveravaju u transakciji sa zaključanim studentom i sobom
  * (SmestajRepository::dodeliSobu). Zaduženje za mesec se pravi dugmetom „Napravi zaduženja“ kao i do sad.
+ *
+ * Premeštaj u drugu sobu – POST: akcija=premesti, ugovor_id, soba_id, csrf_token. Ugovor ostaje isti (godina, cena,
+ * datumi, zaduženja), menja se samo soba. Server proverava: ugovor je aktivan, soba postoji, nije ista i ima slobodan krevet
+ * (ponovo u transakciji – SmestajRepository::premestiUSobu).
  *
  * Raskid ugovora – POST: akcija=raskini, ugovor_id, csrf_token (potvrda pre slanja preko data-potvrda).
  * aktivan = 0, važi do = danas; neplaćena zaduženja za tekući i ranije mesece ostaju (student ih duguje),
  * neplaćena za buduće mesece se brišu (SmestajRepository::raskiniUgovor).
- * Dodela i raskid se upisuju u dnevnik akcija (akcija 'smestaj').
+ * Dodela, premeštaj i raskid se upisuju u dnevnik akcija (akcija 'smestaj').
  *
  * Prikaz dobija:
  *   $admin            Admin
@@ -44,17 +50,27 @@
  *   $csrfToken        string
  *   adminSmestajUrl([...])        funkcija – link sa trenutnim filterom i izmenama, npr. adminSmestajUrl(['status' => 'kasni'])
  * Samo za deo 'sobe':
- *   $sobePoDomu       array       ['Dom 1' => ['A' => [['id', 'dom', 'paviljon', 'broj', 'broj_kreveta', 'zauzeto'], ...], ...], ...]
+ *   $sobePoDomu       array       ['Dom 1' => ['A' => [['id', 'dom', 'paviljon', 'broj', 'broj_kreveta', 'zauzeto'], ...], 'B' => [...]], ...]
+ *                                 u svakom paviljonu prvo sobe sa slobodnim krevetom, pa popunjene (obe grupe po broju sobe);
+ *                                 paviljoni se prikazuju kao kolone tabele, jedan pored drugog
+ *   $paviljonZbir     array       ['Dom 1' => ['A' => ['slobodno' => 7, 'ukupno' => 20], ...], ...] – slobodni kreveti u zaglavlju kolone
  *   $kreveta          array       ['ukupno' => 40, 'zauzeto' => 20, 'procenat' => 50] (kartice zbira, traka popunjenosti)
- *   $brojBezUgovora   int         koliko studenata nema aktivan ugovor
- *   $izborSobe        bool        true = izabran je student i ima slobodnih soba: slobodne sobe su dugmad koja biraju sobu u formi
- *                                 (js/admin_smestaj.js); bez JavaScript-a soba se bira iz liste
- *   $slobodneSobe     array       sobe sa bar jednim slobodnim krevetom (za izbor u formi), isti oblik kao u $sobePoDomu
+ *   $brojBezUgovora   int         koliko studenata sa pravom na dom (budžet, van Kragujevca) nema aktivan ugovor
+ *   $izborSobe        bool        true = izabran je student za dodelu ili ugovor za premeštaj i ima slobodnih soba: slobodne sobe
+ *                                 su dugmad koja biraju sobu u formi (js/admin_smestaj.js); bez JavaScript-a soba se bira iz liste
+ *   $slobodneSobe     array       sobe sa bar jednim slobodnim krevetom (za izbor u formi), isti oblik kao u $sobePoDomu;
+ *                                 kod premeštaja bez sobe u kojoj student sada živi
  *   $ugovori          array       aktivni ugovori: [['id', 'student_id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice',
- *                                 'dom', 'paviljon', 'soba', 'skolska_godina', 'mesecna_cena', 'vazi_od', 'vazi_do'], ...]
+ *                                 'soba_id', 'dom', 'paviljon', 'soba', 'skolska_godina', 'mesecna_cena', 'vazi_od', 'vazi_do'], ...]
+ *   $premestanje      array|null  aktivan ugovor iz $ugovori kome se menja soba (?premesti=id) ili null = panel za dodelu
+ *   $formaPremestanja array       ['soba_id' => 0] – izabrana nova soba
+ *   $greskePremestanja string[]   greške u formi za premeštaj
  *   $trazi            string      tekst pretrage studenata bez ugovora
- *   $bezUgovora       array       najviše 10 studenata bez aktivnog ugovora: [['id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice', 'prebivaliste'], ...]
- *   $izabraniStudent  array|null  ['id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice', 'ima_ugovor'] – kome se dodeljuje soba
+ *   $bezUgovora       array       najviše 10 studenata bez aktivnog ugovora koji smeju da dobiju sobu (budžet, van Kragujevca):
+ *                                 [['id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice'], ...]
+ *   $izabraniStudent  array|null  ['id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice', 'finansiranje', 'prebivaliste',
+ *                                 'ima_ugovor' => bool, 'ima_pravo' => bool] – kome se dodeljuje soba
+ *   $bezPrava         string      poruka kad izabrani student nema pravo na sobu ('' = ima pravo ili nije izabran)
  *   $formaDodele      array       ['soba_id', 'skolska_godina', 'mesecna_cena', 'vazi_od', 'vazi_do'] – vrednosti polja
  *   $greskeDodele     string[]    greške u formi za dodelu (forma ostaje popunjena)
  *   adminSobeUrl([...])           funkcija – link na deo „Sobe i ugovori“ sa pretragom i izabranim studentom
@@ -119,9 +135,14 @@ function adminSmestajUrl(array $izmene = []): string
     return 'admin_smestaj.php' . ($parametri ? '?' . http_build_query($parametri) : '');
 }
 
-// ---------- Sobe i ugovori: pretraga i izabran student iz adrese ----------
+// ---------- Sobe i ugovori: pretraga, izabran student i ugovor za premeštaj iz adrese ----------
 $trazi = mb_substr(trim((string)($_GET['trazi'] ?? '')), 0, 100);
 $izabraniStudentId = (int)($_POST['student_id'] ?? $_GET['student'] ?? 0);
+$premestiUgovorId = ($_POST['akcija'] ?? '') === 'premesti'
+    ? (int)($_POST['ugovor_id'] ?? 0)
+    : (int)($_GET['premesti'] ?? 0);
+$formaPremestanja = ['soba_id' => 0];
+$greskePremestanja = [];
 
 /** Link na deo „Sobe i ugovori“; prazne vrednosti se izostavljaju */
 function adminSobeUrl(array $izmene = []): string
@@ -172,6 +193,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'dodel
     } else {
         if ($studentDodele === null) {
             $greskeDodele[] = 'Izaberi studenta iz pretrage.';
+        } elseif (!$studentDodele['ima_pravo']) {
+            $greskeDodele[] = SmestajRepository::porukaBezPrava($studentDodele['ime'] . ' ' . $studentDodele['prezime'],
+                $studentDodele['finansiranje'], $studentDodele['prebivaliste']);
         } elseif ($studentDodele['ima_ugovor']) {
             $greskeDodele[] = $studentDodele['ime'] . ' ' . $studentDodele['prezime'] . ' već ima aktivan ugovor – prvo ga raskini.';
         }
@@ -215,8 +239,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'dodel
             // Greška baze je i RuntimeException, pa se hvata prva – njen tekst nije za prikaz
             $greskeDodele[] = 'Dodela trenutno nije uspela. Pokušaj ponovo.';
         } catch (RuntimeException $e) {
-            // Poruke iz dodeliSobu(): student već ima ugovor, soba je u međuvremenu popunjena
+            // Poruke iz dodeliSobu(): student nema pravo na dom, već ima ugovor, soba je u međuvremenu popunjena
             $greskeDodele[] = $e->getMessage();
+        }
+    }
+}
+
+// ---------- Premeštaj u drugu sobu (isti ugovor) ----------
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'premesti') {
+    $deo = 'sobe';
+    $formaPremestanja['soba_id'] = (int)($_POST['soba_id'] ?? 0);
+    $sobeIds = array_map('intval', array_column($smestajRepo->sobe(), 'id'));
+
+    if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        $greskePremestanja[] = 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.';
+    } elseif (!in_array($formaPremestanja['soba_id'], $sobeIds, true)) {
+        $greskePremestanja[] = 'Izaberi novu sobu sa spiska.';
+    } else {
+        try {
+            $rezultat = $smestajRepo->premestiUSobu($premestiUgovorId, $formaPremestanja['soba_id']);
+            (new AdminDnevnikRepository())->upisi($admin, 'smestaj', 'Promenjena soba: ' . $rezultat['student'] . ', '
+                . $rezultat['stara'] . ' → ' . $rezultat['nova'] . ' (isti ugovor).');
+            Poruka::postavi('success', 'Soba je promenjena: ' . $rezultat['student'] . ', ' . $rezultat['stara'] . ' → '
+                . $rezultat['nova'] . '. Ugovor, cena i zaduženja ostaju isti.');
+            header('Location: admin_smestaj.php?deo=sobe');
+            exit;
+        } catch (mysqli_sql_exception $e) {
+            // Greška baze je i RuntimeException, pa se hvata prva – njen tekst nije za prikaz
+            $greskePremestanja[] = 'Promena sobe trenutno nije uspela. Pokušaj ponovo.';
+        } catch (RuntimeException $e) {
+            // Poruke iz premestiUSobu(): ugovor raskinut, ista soba, nova soba je u međuvremenu popunjena
+            $greskePremestanja[] = $e->getMessage();
         }
     }
 }
@@ -284,23 +337,55 @@ $zbir = $smestajRepo->zbirZaMesec($mesec);
 
 // ---------- Sobe i ugovori ----------
 if ($deo === 'sobe') {
+    $ugovori = $smestajRepo->aktivniUgovori();
+
+    // Ugovor kome se menja soba – samo iz spiska aktivnih (raskinut ili nepostojeći ugovor = obična dodela)
+    $premestanje = null;
+    foreach ($ugovori as $u) {
+        if ((int)$u['id'] === $premestiUgovorId) {
+            $premestanje = $u;
+        }
+    }
+    $trenutnaSobaId = $premestanje !== null ? (int)$premestanje['soba_id'] : 0;
+
     $sobePoDomu = [];
+    $paviljonZbir = [];
     $slobodneSobe = [];
     $kreveta = ['ukupno' => 0, 'zauzeto' => 0];
     foreach ($smestajRepo->sobe() as $soba) {
         $sobePoDomu[$soba['dom']][$soba['paviljon']][] = $soba;
+        $zauzeto = min($soba['zauzeto'], $soba['broj_kreveta']);
         $kreveta['ukupno'] += $soba['broj_kreveta'];
-        $kreveta['zauzeto'] += min($soba['zauzeto'], $soba['broj_kreveta']);
-        if ($soba['zauzeto'] < $soba['broj_kreveta']) {
+        $kreveta['zauzeto'] += $zauzeto;
+        $paviljonZbir[$soba['dom']][$soba['paviljon']] ??= ['slobodno' => 0, 'ukupno' => 0];
+        $paviljonZbir[$soba['dom']][$soba['paviljon']]['ukupno'] += $soba['broj_kreveta'];
+        $paviljonZbir[$soba['dom']][$soba['paviljon']]['slobodno'] += $soba['broj_kreveta'] - $zauzeto;
+        if ($soba['zauzeto'] < $soba['broj_kreveta'] && (int)$soba['id'] !== $trenutnaSobaId) {
             $slobodneSobe[] = $soba;
         }
     }
     $kreveta['procenat'] = $kreveta['ukupno'] > 0 ? (int)round($kreveta['zauzeto'] / $kreveta['ukupno'] * 100) : 0;
-    $ugovori = $smestajRepo->aktivniUgovori();
+
+    // U svakom paviljonu prvo sobe sa slobodnim krevetom, pa popunjene; unutar grupe redosled iz baze (po broju sobe)
+    foreach ($sobePoDomu as &$paviljoni) {
+        foreach ($paviljoni as &$sobeUPaviljonu) {
+            $slobodne = array_filter($sobeUPaviljonu, fn($s) => $s['zauzeto'] < $s['broj_kreveta']);
+            $pune = array_filter($sobeUPaviljonu, fn($s) => $s['zauzeto'] >= $s['broj_kreveta']);
+            $sobeUPaviljonu = array_merge($slobodne, $pune);
+        }
+        unset($sobeUPaviljonu);
+    }
+    unset($paviljoni);
+
     $bezUgovora = $smestajRepo->studentiBezUgovora($trazi, BROJ_U_PRETRAZI);
     $brojBezUgovora = $smestajRepo->brojBezUgovora();
     $izabraniStudent = $izabraniStudentId > 0 ? $smestajRepo->studentZaDodelu($izabraniStudentId) : null;
-    $izborSobe = $izabraniStudent !== null && !$izabraniStudent['ima_ugovor'] && !empty($slobodneSobe);
+    $bezPrava = $izabraniStudent !== null && !$izabraniStudent['ima_pravo']
+        ? SmestajRepository::porukaBezPrava($izabraniStudent['ime'] . ' ' . $izabraniStudent['prezime'],
+            $izabraniStudent['finansiranje'], $izabraniStudent['prebivaliste'])
+        : '';
+    $izborSobe = !empty($slobodneSobe) && ($premestanje !== null
+        || ($izabraniStudent !== null && $izabraniStudent['ima_pravo'] && !$izabraniStudent['ima_ugovor']));
 }
 
 $poruka = Poruka::uzmi();
