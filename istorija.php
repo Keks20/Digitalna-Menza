@@ -107,7 +107,7 @@ if ($izvoz === 'csv') {
         ];
     }
     CsvIzvoz::posalji('istorija_' . $od . '_' . $do . '.csv',
-        ['Datum', 'Broj transakcije', 'Opis', 'Tip', 'Način plaćanja', 'Status', 'Iznos (RSD)', 'Stanje posle (RSD)'], $redovi);
+        ['Datum', 'Broj transakcije', 'Opis', 'Tip', 'Način plaćanja', 'Status', 'Iznos (RSD)', 'Stanje posle (RSD)'], $redovi, [6, 7]);
     exit;
 }
 

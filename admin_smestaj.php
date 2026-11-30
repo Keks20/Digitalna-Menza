@@ -45,7 +45,10 @@
  *   adminSmestajUrl([...])        funkcija – link sa trenutnim filterom i izmenama, npr. adminSmestajUrl(['status' => 'kasni'])
  * Samo za deo 'sobe':
  *   $sobePoDomu       array       ['Dom 1' => ['A' => [['id', 'dom', 'paviljon', 'broj', 'broj_kreveta', 'zauzeto'], ...], ...], ...]
- *   $kreveta          array       ['ukupno' => 40, 'zauzeto' => 20]
+ *   $kreveta          array       ['ukupno' => 40, 'zauzeto' => 20, 'procenat' => 50] (kartice zbira, traka popunjenosti)
+ *   $brojBezUgovora   int         koliko studenata nema aktivan ugovor
+ *   $izborSobe        bool        true = izabran je student i ima slobodnih soba: slobodne sobe su dugmad koja biraju sobu u formi
+ *                                 (js/admin_smestaj.js); bez JavaScript-a soba se bira iz liste
  *   $slobodneSobe     array       sobe sa bar jednim slobodnim krevetom (za izbor u formi), isti oblik kao u $sobePoDomu
  *   $ugovori          array       aktivni ugovori: [['id', 'student_id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice',
  *                                 'dom', 'paviljon', 'soba', 'skolska_godina', 'mesecna_cena', 'vazi_od', 'vazi_do'], ...]
@@ -292,9 +295,12 @@ if ($deo === 'sobe') {
             $slobodneSobe[] = $soba;
         }
     }
+    $kreveta['procenat'] = $kreveta['ukupno'] > 0 ? (int)round($kreveta['zauzeto'] / $kreveta['ukupno'] * 100) : 0;
     $ugovori = $smestajRepo->aktivniUgovori();
     $bezUgovora = $smestajRepo->studentiBezUgovora($trazi, BROJ_U_PRETRAZI);
+    $brojBezUgovora = $smestajRepo->brojBezUgovora();
     $izabraniStudent = $izabraniStudentId > 0 ? $smestajRepo->studentZaDodelu($izabraniStudentId) : null;
+    $izborSobe = $izabraniStudent !== null && !$izabraniStudent['ima_ugovor'] && !empty($slobodneSobe);
 }
 
 $poruka = Poruka::uzmi();
