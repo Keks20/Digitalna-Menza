@@ -23,7 +23,9 @@
  *
  * Prikaz dobija:
  *   $student        Student      ime, prezime, broj_indeksa, ustanova, email, telefon, putanjaSlike(), inicijali(),
- *                                nazivKategorije(), opisKategorije()
+ *                                nazivKategorije()
+ *   $opisKategorije string       npr. "Možeš da kupiš doručak, ručak i večeru po ceni za studente na budžetu."
+ *                                (cena za samofinansirajuće iz src/Cenovnik.php)
  *   $kartica        Kartica      formatiranBroj(), stanje, status, kreirano
  *   $ugovor         array|null   aktivan ugovor u domu: ['dom', 'paviljon', 'soba', 'skolska_godina', 'mesecna_cena', ...] (null = nije u domu)
  *   $forma          array        ['email' => '...', 'telefon' => '...'] – vrednosti u poljima kontakta
@@ -41,6 +43,7 @@ require_once __DIR__ . '/src/SmestajRepository.php';
 require_once __DIR__ . '/src/Poruka.php';
 require_once __DIR__ . '/src/Format.php';
 require_once __DIR__ . '/src/ProfilnaSlika.php';
+require_once __DIR__ . '/src/Cenovnik.php';
 
 const NAJMANJE_LOZINKA = 8;
 const NAJVISE_LOZINKA = 72;                  // bcrypt ne gleda znakove posle 72. bajta
@@ -222,6 +225,7 @@ $najmanjeLozinka = NAJMANJE_LOZINKA;
 $najviseSlikaMb = (int)(NAJVISE_SLIKA_BAJTOVA / 1024 / 1024);
 $samoKvadratna = ProfilnaSlika::gdUkljucen() ? 0 : ProfilnaSlika::NAJVISE_BEZ_GD;
 $poruka = Poruka::uzmi();
+$opisKategorije = $student->opisKategorije(Cenovnik::ucitaj());
 $csrfToken = $auth->generateCsrfToken();
 
 require __DIR__ . '/views/profil.view.php';

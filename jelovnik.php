@@ -16,21 +16,27 @@
  *   $dani               array        7 dana nedelje: ['datum', 'dan' (Pon), 'broj' (5), 'izabran' (bool), 'danas' (bool), 'url']
  *   $nedeljaOpis        string       npr. "2–8. novembar 2026."
  *   $prethodnaNedeljaUrl, $sledecaNedeljaUrl  string  linkovi za strelice levo/desno
- *   $tipoviObroka       TipObroka[]  doručak, ručak, večera: naziv, cena, radnoVreme()
+ *   $tipoviObroka       TipObroka[]  doručak, ručak, večera: naziv, radnoVreme()
+ *   $ceneObroka         array        [tip_obroka_id => 120.0] – cena obroka za ovog studenta (src/Cenovnik.php, po kategoriji)
  *   $jelovnik           array        [tip_obroka_id => [StavkaJelovnika, ...]] za izabrani dan
  *   $imaJelovnika       bool         false = za taj dan još nije objavljen jelovnik
  */
 require_once __DIR__ . '/includes/provera_prijave.php';
 require_once __DIR__ . '/src/StudentRepository.php';
 require_once __DIR__ . '/src/MenzaRepository.php';
-require_once __DIR__ . '/src/TipObrokaRepository.php';
+require_once __DIR__ . '/src/Cenovnik.php';
 require_once __DIR__ . '/src/JelovnikRepository.php';
 require_once __DIR__ . '/src/Format.php';
 require_once __DIR__ . '/src/Kalendar.php';
 
 $student = (new StudentRepository())->read($studentId);
 $menze = (new MenzaRepository())->list();
-$tipoviObroka = (new TipObrokaRepository())->list();
+$cenovnik = Cenovnik::ucitaj();
+$tipoviObroka = $cenovnik->tipovi();
+$ceneObroka = [];
+foreach ($tipoviObroka as $tip) {
+    $ceneObroka[$tip->id] = $cenovnik->cenaZa($student, (int)$tip->id);
+}
 $danas = date('Y-m-d');
 
 // ---------- Izabrana menza (iz adrese, inače prva) ----------

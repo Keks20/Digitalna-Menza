@@ -8,8 +8,11 @@
  * Forma šalje POST sa poljem "akcija":
  *   sacuvaj  – čuva jela za izabrani dan; dugme "objavi" (studenti vide) ili "nacrt" (U izmeni)
  *   kopiraj  – kopira jela iz prethodnog dana u izabrani dan, kao nacrt
- *   cene     – menja cene obroka (važe odmah; već kupljeni obroci zadržavaju staru cenu);
- *              promena se upisuje u dnevnik akcija (admin_dnevnik.php)
+ *   cene     – menja budžetske cene obroka i cenu za samofinansirajuće (važe odmah; već kupljeni obroci
+ *              zadržavaju staru cenu). Cena za samofinansirajuće je ili budžetska × faktor (od 1 do 10, korak 0,5),
+ *              ili posebna (ručna) cena za svaki obrok – od budžetske cene istog obroka do NAJVISA_CENA.
+ *              Pri povratku na faktor ručne cene ostaju u bazi, samo se ne koriste.
+ *              Sve se čuva u jednoj transakciji (src/Cenovnik.php), a u dnevnik akcija ide jedan upis sa svim promenama.
  * Čuvanje, objava i kopiranje jelovnika se takođe upisuju u dnevnik (akcija 'jelovnik').
  * Posle uspešnog čuvanja radi se preusmeravanje na isti dan (Post/Redirect/Get),
  * pa osvežavanje stranice ne šalje formu ponovo.
@@ -25,7 +28,14 @@
  *   $tipoviObroka       TipObroka[]  doručak, ručak, večera: id, naziv, cena, radnoVreme()
  *   $forma              array        [tip_obroka_id => [['jelo' => '...', 'posno' => bool], ...]] – BROJ_JELA redova po obroku
  *   $statusDana         string       'objavljen' | 'u_izmeni' | 'nije_unet'
- *   $ceneUFormi         array        [tip_obroka_id => '120'] vrednosti za polja cena
+ *   $ceneUFormi         array        [tip_obroka_id => '120'] vrednosti za polja budžetskih cena
+ *   $NACINI             array        ['faktor' => 'Uvećanje budžetske cene', 'rucno' => 'Posebna cena za svaki obrok']
+ *   $nacinUFormi        string       'faktor' | 'rucno' – izabrano dugme
+ *   $faktorUFormi       string       npr. '3' ili '2.5' – vrednost polja faktor
+ *   $izracunate         array        [tip_obroka_id => 360.0] – budžetska × faktor (samo za čitanje; js/admin_jelovnik.js računa ponovo dok se kuca)
+ *   $rucneUFormi        array        [tip_obroka_id => '400'] – ručne cene; dok nisu unete, popunjene izračunatom cenom
+ *   $rucneUnete         array        [tip_obroka_id => bool] – false: ručna cena još nije sačuvana (JavaScript je popunjava pri prelasku na ručni unos)
+ *   $FAKTOR             array        ['min' => 1, 'max' => 10, 'korak' => 0.5] – za polje faktor
  *   $NAZIVI_STATUSA     array        ['objavljen' => 'Objavljen', ...] za značke
  *   $poruka             array|null   ['tip' => 'success'|'danger', 'tekst' => '...'] posle čuvanja
  *   $greske             string[]     greške u formi (forma ostaje popunjena)
@@ -33,13 +43,13 @@
  *
  * Imena polja u formi:
  *   jela[<tip_obroka_id>][<0..BROJ_JELA-1>][jelo], jela[<tip_obroka_id>][<0..BROJ_JELA-1>][posno] (checkbox)
- *   cena[<tip_obroka_id>]
+ *   cena[<tip_obroka_id>], nacin_samofinansiranja (faktor | rucno), faktor, cena_samofinansiranje[<tip_obroka_id>]
  *   akcija, dugme (objavi | nacrt), csrf_token
  */
 $dozvoljeneUloge = ['admin'];
 require_once __DIR__ . '/includes/provera_admina.php';
 require_once __DIR__ . '/src/MenzaRepository.php';
-require_once __DIR__ . '/src/TipObrokaRepository.php';
+require_once __DIR__ . '/src/Cenovnik.php';
 require_once __DIR__ . '/src/JelovnikRepository.php';
 require_once __DIR__ . '/src/Format.php';
 require_once __DIR__ . '/src/Poruka.php';
@@ -58,11 +68,26 @@ $NAZIVI_STATUSA = [
 ];
 
 $menzaRepo = new MenzaRepository();
-$tipRepo = new TipObrokaRepository();
 $jelovnikRepo = new JelovnikRepository();
 
 $menze = $menzaRepo->list();
-$tipoviObroka = $tipRepo->list();
+$cenovnik = Cenovnik::ucitaj();
+$tipoviObroka = $cenovnik->tipovi();
+$NACINI = Cenovnik::NACINI;
+$FAKTOR = ['min' => Cenovnik::NAJMANJI_FAKTOR, 'max' => Cenovnik::NAJVECI_FAKTOR, 'korak' => Cenovnik::KORAK_FAKTORA];
+
+/** Broj iz polja forme ("120", "92,5") ili null kad nije broj */
+function brojIzPolja($vrednost): ?float
+{
+    $vrednost = str_replace(',', '.', trim((string)$vrednost));
+    return is_numeric($vrednost) ? (float)$vrednost : null;
+}
+
+/** Vrednost za polje cene: 120 -> "120", 92.5 -> "92,50" */
+function cenaZaPolje(float $cena): string
+{
+    return $cena == floor($cena) ? (string)(int)$cena : number_format($cena, 2, ',', '');
+}
 
 // ---------- Izabrana menza i dan (iz adrese ili iz forme) ----------
 $izabranaMenza = $menze[0];
@@ -192,34 +217,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // ---------- Cene obroka ----------
     elseif ($akcija === 'cene') {
-        $poslateCene = $_POST['cena'] ?? [];
-        $noveCene = [];
+        $poslateCene = (array)($_POST['cena'] ?? []);
+        $poslateRucne = (array)($_POST['cena_samofinansiranje'] ?? []);
+        $nacin = (string)($_POST['nacin_samofinansiranja'] ?? '');
+        $faktor = brojIzPolja($_POST['faktor'] ?? '');
+        $budzetske = [];
+        $rucne = [];
 
         foreach ($tipoviObroka as $tip) {
-            $vrednost = str_replace(',', '.', trim((string)($poslateCene[$tip->id] ?? '')));
-            if (!is_numeric($vrednost) || (float)$vrednost < NAJNIZA_CENA || (float)$vrednost > NAJVISA_CENA) {
-                $greske[] = $tip->naziv . ': cena mora biti broj od ' . NAJNIZA_CENA . ' do ' . NAJVISA_CENA . ' RSD.';
+            $cena = brojIzPolja($poslateCene[$tip->id] ?? '');
+            if ($cena === null || $cena < NAJNIZA_CENA || $cena > NAJVISA_CENA) {
+                $greske[] = $tip->naziv . ': budžetska cena mora biti broj od ' . NAJNIZA_CENA . ' do ' . NAJVISA_CENA . ' RSD.';
                 continue;
             }
-            $noveCene[$tip->id] = round((float)$vrednost, 2);
+            $budzetske[$tip->id] = round($cena, 2);
+        }
+
+        if (!isset($NACINI[$nacin])) {
+            $greske[] = 'Izaberi kako se računa cena za samofinansirajuće.';
+        } elseif ($nacin === 'faktor') {
+            if ($faktor === null || !Cenovnik::ispravanFaktor($faktor)) {
+                $greske[] = 'Faktor mora biti broj od ' . $FAKTOR['min'] . ' do ' . $FAKTOR['max'] . ', u koracima od 0,5.';
+            } else {
+                // Izračunata cena ne sme da pređe najvišu cenu koju sistem prima
+                foreach ($tipoviObroka as $tip) {
+                    if (isset($budzetske[$tip->id]) && round($budzetske[$tip->id] * $faktor, 2) > NAJVISA_CENA) {
+                        $greske[] = $tip->naziv . ': budžetska cena × faktor je veća od ' . Format::cena(NAJVISA_CENA) . '.';
+                    }
+                }
+            }
+        } else {
+            // Ručni unos: sva tri obroka moraju imati cenu, od budžetske cene istog obroka do NAJVISA_CENA
+            foreach ($tipoviObroka as $tip) {
+                $rucna = brojIzPolja($poslateRucne[$tip->id] ?? '');
+                $najmanje = $budzetske[$tip->id] ?? NAJNIZA_CENA;
+                if ($rucna === null) {
+                    $greske[] = $tip->naziv . ': unesi cenu za samofinansirajuće.';
+                } elseif ($rucna < $najmanje || $rucna > NAJVISA_CENA) {
+                    $greske[] = $tip->naziv . ': cena za samofinansirajuće mora biti od ' . Format::cena($najmanje)
+                        . (isset($budzetske[$tip->id]) ? ' (budžetska cena)' : '') . ' do ' . Format::cena(NAJVISA_CENA) . '.';
+                } else {
+                    $rucne[$tip->id] = round($rucna, 2);
+                }
+            }
         }
 
         if (empty($greske)) {
-            $promene = [];
-            foreach ($tipoviObroka as $tip) {
-                if ($noveCene[$tip->id] !== $tip->cena) {
-                    $tipRepo->update($tip->id, [
-                        'naziv' => $tip->naziv,
-                        'cena' => $noveCene[$tip->id],
-                        'vreme_od' => $tip->vreme_od,
-                        'vreme_do' => $tip->vreme_do,
-                    ]);
-                    $promene[] = $tip->naziv . ' ' . Format::cena($tip->cena) . ' → ' . Format::cena($noveCene[$tip->id]);
-                }
-            }
-            // U dnevnik akcija ide samo ono što je zaista promenjeno
-            if (!empty($promene)) {
-                (new AdminDnevnikRepository())->upisi($admin, 'cene', 'Nove cene obroka: ' . implode('; ', $promene) . '.');
+            $promene = Cenovnik::sacuvaj($nacin, (float)$faktor, $budzetske, $rucne);
+            // U dnevnik akcija ide jedan upis, samo kad je nešto zaista promenjeno
+            if ($promene !== '') {
+                (new AdminDnevnikRepository())->upisi($admin, 'cene', 'Cene obroka – ' . $promene . '.');
             }
             Poruka::postavi('success', 'Cene su sačuvane i važe od sada. Već kupljeni obroci zadržavaju staru cenu.');
             header('Location: ' . $nazad);
@@ -261,11 +308,29 @@ if ($forma === null) {
 }
 
 // Cene: posle greške u ceni ostaju poslate vrednosti
+$posleGreskeUCeni = ($_POST['akcija'] ?? '') === 'cene';
+$nacinUFormi = $cenovnik->nacin();
+$faktorUFormi = (string)round($cenovnik->faktor(), 1);   // polje type="number" traži tačku: "2.5"
+if ($posleGreskeUCeni) {
+    $poslatNacin = (string)($_POST['nacin_samofinansiranja'] ?? '');
+    $nacinUFormi = isset($NACINI[$poslatNacin]) ? $poslatNacin : $nacinUFormi;
+    // Polja neizabranog načina JavaScript isključuje (ne šalju se) – tada ostaje vrednost iz baze
+    $faktorUFormi = isset($_POST['faktor']) ? (string)$_POST['faktor'] : $faktorUFormi;
+}
 $ceneUFormi = [];
+$izracunate = [];
+$rucneUFormi = [];
+$rucneUnete = [];
 foreach ($tipoviObroka as $tip) {
-    $ceneUFormi[$tip->id] = (($_POST['akcija'] ?? '') === 'cene')
-        ? (string)($_POST['cena'][$tip->id] ?? '')
-        : ($tip->cena == floor($tip->cena) ? (string)(int)$tip->cena : number_format($tip->cena, 2, ',', ''));
+    $tipId = (int)$tip->id;
+    $izracunate[$tipId] = $cenovnik->izracunataCena($tipId);
+    $rucna = $cenovnik->rucnaCena($tipId);
+    $rucneUnete[$tipId] = $rucna !== null;
+    $ceneUFormi[$tipId] = $posleGreskeUCeni ? (string)($_POST['cena'][$tipId] ?? '') : cenaZaPolje($cenovnik->budzetskaCena($tipId));
+    // Dok ručna cena nije uneta, polje se popunjava trenutnom izračunatom cenom
+    $rucneUFormi[$tipId] = ($posleGreskeUCeni && isset($_POST['cena_samofinansiranje'][$tipId]))
+        ? (string)$_POST['cena_samofinansiranje'][$tipId]
+        : cenaZaPolje($rucna ?? $izracunate[$tipId]);
 }
 
 $csrfToken = $adminAuth->generateCsrfToken();

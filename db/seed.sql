@@ -9,8 +9,9 @@
 --             kartica 0012 3456 3310 je BLOKIRANA (za test greške)
 --   kategorije: studenti 1–20 su u domu (budžet, sva tri obroka po osnovnoj ceni)
 --             0012 3456 3027 i 0012 3456 7781 – budžet, žive u Kragujevcu (samo ručak)
---             0012 3456 1460 – samofinansiranje, živi u Kragujevcu (samo ručak, trostruka cena)
---             0012 3456 9203 – samofinansiranje, van Kragujevca (sva tri obroka, trostruka cena)
+--             0012 3456 1460 – samofinansiranje, živi u Kragujevcu (samo ručak, cena za samofinansirajuće)
+--             0012 3456 9203 – samofinansiranje, van Kragujevca (sva tri obroka, cena za samofinansirajuće)
+--   cena za samofinansirajuće: na početku budžetska × 3 (podešavanja ispod; menja se na admin_jelovnik.php)
 --   admin:    admin / admin123
 --   kasir:    kasir / kasir123
 -- =========================================================
@@ -36,11 +37,17 @@ INSERT INTO menze (naziv, adresa, kapacitet_dnevno) VALUES
 ('Menza Treći paviljon', 'Radoja Domanovića 1', 300);
 
 -- Cene za studente na budžetu (izvor: InfoKG, okt. 2025) – uskladiti sa cenovnikom SC-a.
--- Samofinansirajući studenti plaćaju trostruku cenu (računa se u aplikaciji, ovde je samo osnovna).
+-- Cena za samofinansirajuće se računa u aplikaciji (src/Cenovnik.php): na početku budžetska × 3;
+-- posebne (ručne) cene nisu unete dok ih administrator ne unese.
 INSERT INTO tipovi_obroka (naziv, cena, vreme_od, vreme_do) VALUES
 ('Doručak', 56.00, '07:00', '09:30'),
 ('Ručak', 120.00, '11:30', '15:00'),
 ('Večera', 90.00, '17:30', '20:30');
+
+-- ---------- Podešavanja ----------
+INSERT INTO podesavanja (kljuc, vrednost, izmenjeno) VALUES
+('samofinansiranje_nacin', 'faktor', NOW()),
+('samofinansiranje_faktor', '3', NOW());
 
 -- ---------- Studenti i kartice ----------
 INSERT INTO studenti (ime, prezime, broj_indeksa, ustanova, email) VALUES
@@ -1588,7 +1595,7 @@ INSERT INTO obavestenja (naslov, tekst, ciljna_grupa, menza_id, dom, admin_id, k
 
 -- ---------- Kategorije studenata ----------
 -- Svi su podrazumevano na budžetu i van Kragujevca (ili u domu). Ovde se izdvajaju ostale kategorije,
--- a njihove kupovine i uplate se usklađuju sa pravilima kategorije (samo ručak / trostruka cena).
+-- a njihove kupovine i uplate se usklađuju sa pravilima kategorije (samo ručak / cena za samofinansirajuće = 3× budžetska).
 UPDATE studenti SET prebivaliste = 'kragujevac' WHERE id IN (27, 28, 29);
 UPDATE studenti SET finansiranje = 'samofinansiranje' WHERE id IN (29, 30);
 UPDATE studenti SET telefon = '064 123 4567' WHERE id = 1;
@@ -1602,7 +1609,7 @@ DELETE ko FROM kupljeni_obroci ko JOIN kartice k ON k.id = ko.kartica_id
 JOIN studenti s ON s.id = k.student_id
 WHERE s.prebivaliste = 'kragujevac' AND ko.tip_obroka_id <> 2;
 
--- Samofinansirajući: trostruka cena obroka i srazmerno veće uplate
+-- Samofinansirajući: cena obroka po početnom podešavanju (faktor 3) i srazmerno veće uplate
 UPDATE kupljeni_obroci ko JOIN kartice k ON k.id = ko.kartica_id
 JOIN studenti s ON s.id = k.student_id
 SET ko.cena_po_obroku = ko.cena_po_obroku * 3

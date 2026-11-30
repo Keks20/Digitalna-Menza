@@ -21,6 +21,8 @@ class AdminDnevnikRepository extends BaseRepository
         'jelovnik' => 'Jelovnik',
         'obavestenje' => 'Obaveštenje',
         'zaduzenja' => 'Zaduženja',
+        'izvoz' => 'Izvoz',
+        'smestaj' => 'Smeštaj',
     ];
 
     private const NAJVISE_OPIS = 255;   // kolona admin_dnevnik.opis je VARCHAR(255)

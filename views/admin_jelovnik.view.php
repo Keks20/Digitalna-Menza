@@ -8,6 +8,7 @@
 $naslovStrane = 'Jelovnik i cene';
 $aktivnaStrana = 'admin_jelovnik.php';
 $stilovi = ['css/jelovnik.css', 'css/admin_jelovnik.css'];   // dugmad za menze i dane su ista kao kod studenta
+$skripte = ['js/admin_jelovnik.js'];   // izračunate cene za samofinansirajuće dok se kuca, izbor faktor / ručno
 require __DIR__ . '/delovi/zaglavlje.php';
 require __DIR__ . '/delovi/admin_meni.php';
 
@@ -163,22 +164,86 @@ function skrivenaPolja(string $akcija, string $csrfToken, array $menza, string $
       <div class="col-lg-4">
         <section class="panel mb-3 mb-lg-4">
           <h2 class="panel-title">Cene obroka</h2>
-          <form method="post" action="admin_jelovnik.php">
+          <form method="post" action="admin_jelovnik.php" id="formaCena">
             <?php echo skrivenaPolja('cene', $csrfToken, $izabranaMenza, $izabraniDan); ?>
+            <h3 class="price-subtitle">Budžetska cena</h3>
             <?php foreach ($tipoviObroka as $tip): ?>
               <?php $izgled = $izgledObroka[(int)$tip->id] ?? ['ikonica' => 'solja']; ?>
               <label class="form-label" for="cena-<?php echo (int)$tip->id; ?>"><?php echo htmlspecialchars($tip->naziv); ?> (RSD)</label>
               <div class="field">
                 <?php echo ikonica($izgled['ikonica'], 'field-icon'); ?>
                 <input type="text" inputmode="decimal" class="form-control" id="cena-<?php echo (int)$tip->id; ?>"
-                       name="cena[<?php echo (int)$tip->id; ?>]" value="<?php echo htmlspecialchars($ceneUFormi[$tip->id]); ?>" />
+                       name="cena[<?php echo (int)$tip->id; ?>]" value="<?php echo htmlspecialchars($ceneUFormi[$tip->id]); ?>"
+                       data-budzet="<?php echo (int)$tip->id; ?>" />
               </div>
             <?php endforeach; ?>
+
+            <!-- Cena za samofinansirajuće: prikazuju se samo polja izabranog načina (css/admin_jelovnik.css, :has) -->
+            <fieldset class="sf-box">
+              <legend class="price-subtitle">Cena za samofinansirajuće</legend>
+
+              <div class="sf-option">
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="nacin_samofinansiranja" id="nacin-faktor" value="faktor"
+                         <?php echo $nacinUFormi === 'faktor' ? 'checked' : ''; ?> />
+                  <label class="form-check-label" for="nacin-faktor"><?php echo htmlspecialchars($NACINI['faktor']); ?></label>
+                </div>
+                <div class="sf-details sf-faktor" data-grupa="faktor">
+                  <div class="sf-row">
+                    <label for="faktor">Faktor (<?php echo $FAKTOR['min']; ?>–<?php echo $FAKTOR['max']; ?>)</label>
+                    <div class="sf-value">
+                      <input type="number" class="form-control app-input sf-input" id="faktor" name="faktor"
+                             min="<?php echo $FAKTOR['min']; ?>" max="<?php echo $FAKTOR['max']; ?>" step="<?php echo $FAKTOR['korak']; ?>"
+                             inputmode="decimal" value="<?php echo htmlspecialchars($faktorUFormi); ?>" />
+                      <span class="sf-unit" aria-hidden="true">×</span>
+                    </div>
+                  </div>
+                  <?php foreach ($tipoviObroka as $tip): ?>
+                    <div class="sf-row">
+                      <label for="izracunata-<?php echo (int)$tip->id; ?>"><?php echo htmlspecialchars($tip->naziv); ?></label>
+                      <div class="sf-value">
+                        <input type="text" class="form-control app-input sf-input" id="izracunata-<?php echo (int)$tip->id; ?>"
+                               value="<?php echo htmlspecialchars(cenaZaPolje($izracunate[$tip->id])); ?>" readonly
+                               data-izracunata="<?php echo (int)$tip->id; ?>" aria-describedby="sfIzracunataOpis" />
+                        <span class="sf-unit">RSD</span>
+                      </div>
+                    </div>
+                  <?php endforeach; ?>
+                  <p class="sf-hint" id="sfIzracunataOpis">Budžetska cena × faktor – računa se sama.</p>
+                </div>
+              </div>
+
+              <div class="sf-option">
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="nacin_samofinansiranja" id="nacin-rucno" value="rucno"
+                         <?php echo $nacinUFormi === 'rucno' ? 'checked' : ''; ?> />
+                  <label class="form-check-label" for="nacin-rucno"><?php echo htmlspecialchars($NACINI['rucno']); ?></label>
+                </div>
+                <div class="sf-details sf-rucno" data-grupa="rucno">
+                  <?php foreach ($tipoviObroka as $tip): ?>
+                    <div class="sf-row">
+                      <label for="rucna-<?php echo (int)$tip->id; ?>"><?php echo htmlspecialchars($tip->naziv); ?></label>
+                      <div class="sf-value">
+                        <input type="text" inputmode="decimal" class="form-control app-input sf-input" id="rucna-<?php echo (int)$tip->id; ?>"
+                               name="cena_samofinansiranje[<?php echo (int)$tip->id; ?>]"
+                               value="<?php echo htmlspecialchars($rucneUFormi[$tip->id]); ?>"
+                               data-rucna="<?php echo (int)$tip->id; ?>" data-uneta="<?php echo $rucneUnete[$tip->id] ? '1' : '0'; ?>"
+                               aria-describedby="sfRucnaOpis" />
+                        <span class="sf-unit">RSD</span>
+                      </div>
+                    </div>
+                  <?php endforeach; ?>
+                  <p class="sf-hint" id="sfRucnaOpis">Najmanje budžetska cena istog obroka.</p>
+                </div>
+              </div>
+            </fieldset>
+
             <button type="submit" class="btn btn-primary btn-app w-100">Sačuvaj cene</button>
           </form>
           <div class="note-box mt-3">
             <?php echo ikonica('info'); ?>
-            <p>Nove cene važe odmah, za sve menze. Već kupljeni obroci važe po staroj ceni.</p>
+            <p>Nove cene važe odmah, za sve menze. Već kupljeni obroci važe po staroj ceni.
+              Ručne cene ostaju sačuvane i kad se izabere uvećanje, samo se ne koriste.</p>
           </div>
         </section>
 

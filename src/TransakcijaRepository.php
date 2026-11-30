@@ -3,6 +3,7 @@
 require_once __DIR__ . '/BaseRepository.php';
 require_once __DIR__ . '/Transakcija.php';
 require_once __DIR__ . '/Format.php';
+require_once __DIR__ . '/PromenjenaCenaException.php';
 
 /**
  * Evidencija novca.
@@ -531,17 +532,24 @@ class TransakcijaRepository extends BaseRepository
      *
      * $stavke: [tip_obroka_id => ['kolicina' => 10, 'cena' => 120.0], ...] – samo tipovi sa kolicinom > 0
      * $najviseUMesecu: koliko obroka jednog tipa sme da bude kupljeno za ceo mesec (broj dana u mesecu)
+     * $prikazanIznos: ukupan iznos koji je student video na stranici (null = bez provere). Ako se razlikuje od
+     *                 iznosa po cenama iz $stavke (trenutne cene), kupovina se odbija – cena je u međuvremenu promenjena.
+     *                 Naplaćuje se uvek iznos iz $stavke, nikad $prikazanIznos.
      *
      * Vraća id transakcije. Baca RuntimeException sa porukom za studenta kad nema dovoljno novca,
-     * kad je kartica blokirana ili kad bi se prešlo ograničenje za mesec.
+     * kad je kartica blokirana ili kad bi se prešlo ograničenje za mesec, a PromenjenaCenaException kad se cena promenila.
      */
-    public function kupiObroke(int $karticaId, string $mesec, array $stavke, int $najviseUMesecu, string $opis): int
+    public function kupiObroke(int $karticaId, string $mesec, array $stavke, int $najviseUMesecu, string $opis, ?float $prikazanIznos = null): int
     {
         $ukupno = 0.0;
         foreach ($stavke as $stavka) {
             $ukupno += $stavka['kolicina'] * $stavka['cena'];
         }
         $ukupno = round($ukupno, 2);
+
+        if ($prikazanIznos !== null && abs(round($prikazanIznos, 2) - $ukupno) >= 0.005) {
+            throw new PromenjenaCenaException($ukupno);
+        }
 
         $this->conn->begin_transaction();
         try {

@@ -1,16 +1,32 @@
 <?php
 /**
- * LOGIKA: admin – smeštaj: ko je platio stanarinu za mesec i pravljenje mesečnih zaduženja.
+ * LOGIKA: admin – smeštaj: ko je platio stanarinu za mesec, pravljenje mesečnih zaduženja,
+ * sobe i ugovori (dodela sobe i raskid ugovora).
  * Izgled je u views/admin_smestaj.view.php. Samo za ulogu admin.
  *
- * Adresa: admin_smestaj.php                                           – tekući mesec, svi
+ * Adresa: admin_smestaj.php                                           – zaduženja, tekući mesec, svi
  *         admin_smestaj.php?mesec=2026-10-01&status=kasni&dom=Dom+1&q=Marko
+ *         admin_smestaj.php?deo=sobe                                  – sobe i ugovori
+ *         admin_smestaj.php?deo=sobe&trazi=Marko&student=12           – pretraga studenata bez ugovora i izabran student
  *
  * Forma za nova zaduženja šalje POST: akcija=napravi_zaduzenja, mesec, csrf_token
  * (može samo za tekući i sledeći mesec; ugovori koji već imaju zaduženje se preskaču).
  *
+ * Dodela sobe – POST: akcija=dodeli, student_id, soba_id, skolska_godina ("2026/27"), mesecna_cena, vazi_od, vazi_do
+ * ('Y-m-d'), csrf_token. Server proverava: student postoji i nema drugi aktivan ugovor, soba postoji i ima slobodan krevet,
+ * važi od ≤ važi do, važi do nije u prošlosti, cena > 0 (najviše NAJVISA_STANARINA), školska godina "GGGG/GG" (uzastopne).
+ * Popunjenost i postojeći ugovor se ponovo proveravaju u transakciji sa zaključanim studentom i sobom
+ * (SmestajRepository::dodeliSobu). Zaduženje za mesec se pravi dugmetom „Napravi zaduženja“ kao i do sad.
+ *
+ * Raskid ugovora – POST: akcija=raskini, ugovor_id, csrf_token (potvrda pre slanja preko data-potvrda).
+ * aktivan = 0, važi do = danas; neplaćena zaduženja za tekući i ranije mesece ostaju (student ih duguje),
+ * neplaćena za buduće mesece se brišu (SmestajRepository::raskiniUgovor).
+ * Dodela i raskid se upisuju u dnevnik akcija (akcija 'smestaj').
+ *
  * Prikaz dobija:
  *   $admin            Admin
+ *   $deo              string      'zaduzenja' | 'sobe' – koji deo stranice se prikazuje
+ *   $DELOVI           array       ['zaduzenja' => 'Zaduženja', 'sobe' => 'Sobe i ugovori']
  *   $mesec            string      'Y-m-01'
  *   $nazivMeseca      string      npr. 'Novembar 2026'
  *   $prethodniMesec   string      'Y-m-01' (za strelicu levo)
@@ -27,6 +43,18 @@
  *   $poruka           array|null  ['tip' => 'success'|'danger', 'tekst' => '...']
  *   $csrfToken        string
  *   adminSmestajUrl([...])        funkcija – link sa trenutnim filterom i izmenama, npr. adminSmestajUrl(['status' => 'kasni'])
+ * Samo za deo 'sobe':
+ *   $sobePoDomu       array       ['Dom 1' => ['A' => [['id', 'dom', 'paviljon', 'broj', 'broj_kreveta', 'zauzeto'], ...], ...], ...]
+ *   $kreveta          array       ['ukupno' => 40, 'zauzeto' => 20]
+ *   $slobodneSobe     array       sobe sa bar jednim slobodnim krevetom (za izbor u formi), isti oblik kao u $sobePoDomu
+ *   $ugovori          array       aktivni ugovori: [['id', 'student_id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice',
+ *                                 'dom', 'paviljon', 'soba', 'skolska_godina', 'mesecna_cena', 'vazi_od', 'vazi_do'], ...]
+ *   $trazi            string      tekst pretrage studenata bez ugovora
+ *   $bezUgovora       array       najviše 10 studenata bez aktivnog ugovora: [['id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice', 'prebivaliste'], ...]
+ *   $izabraniStudent  array|null  ['id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice', 'ima_ugovor'] – kome se dodeljuje soba
+ *   $formaDodele      array       ['soba_id', 'skolska_godina', 'mesecna_cena', 'vazi_od', 'vazi_do'] – vrednosti polja
+ *   $greskeDodele     string[]    greške u formi za dodelu (forma ostaje popunjena)
+ *   adminSobeUrl([...])           funkcija – link na deo „Sobe i ugovori“ sa pretragom i izabranim studentom
  */
 $dozvoljeneUloge = ['admin'];
 require_once __DIR__ . '/includes/provera_admina.php';
@@ -34,6 +62,18 @@ require_once __DIR__ . '/src/SmestajRepository.php';
 require_once __DIR__ . '/src/Poruka.php';
 require_once __DIR__ . '/src/Format.php';
 require_once __DIR__ . '/src/AdminDnevnikRepository.php';
+
+const NAJVISA_STANARINA = 100000;
+const BROJ_U_PRETRAZI = 10;
+
+$DELOVI = [
+    'zaduzenja' => 'Zaduženja',
+    'sobe' => 'Sobe i ugovori',
+];
+$deo = (string)($_GET['deo'] ?? 'zaduzenja');
+if (!isset($DELOVI[$deo])) {
+    $deo = 'zaduzenja';
+}
 
 $FILTERI = [
     '' => 'Sve',
@@ -76,6 +116,132 @@ function adminSmestajUrl(array $izmene = []): string
     return 'admin_smestaj.php' . ($parametri ? '?' . http_build_query($parametri) : '');
 }
 
+// ---------- Sobe i ugovori: pretraga i izabran student iz adrese ----------
+$trazi = mb_substr(trim((string)($_GET['trazi'] ?? '')), 0, 100);
+$izabraniStudentId = (int)($_POST['student_id'] ?? $_GET['student'] ?? 0);
+
+/** Link na deo „Sobe i ugovori“; prazne vrednosti se izostavljaju */
+function adminSobeUrl(array $izmene = []): string
+{
+    global $trazi, $izabraniStudentId;
+    $parametri = array_merge(['deo' => 'sobe', 'trazi' => $trazi, 'student' => $izabraniStudentId ?: ''], $izmene);
+    $parametri = array_filter($parametri, fn($v) => $v !== '' && $v !== null && $v !== 0);
+    return 'admin_smestaj.php?' . http_build_query($parametri);
+}
+
+/** Ispravan datum 'Y-m-d' ili null */
+function datumIzForme(string $vrednost): ?string
+{
+    $datum = DateTime::createFromFormat('!Y-m-d', $vrednost);
+    return ($datum !== false && $datum->format('Y-m-d') === $vrednost) ? $vrednost : null;
+}
+
+// Školska godina počinje 1. septembra: u novembru 2026. to je "2026/27", u martu 2027. takođe "2026/27"
+$pocetnaGodina = (int)date('n') >= 9 ? (int)date('Y') : (int)date('Y') - 1;
+$poslednjaCena = $smestajRepo->poslednjaMesecnaCena();
+$formaDodele = [
+    'soba_id' => 0,
+    'skolska_godina' => $pocetnaGodina . '/' . substr((string)($pocetnaGodina + 1), -2),
+    'mesecna_cena' => $poslednjaCena !== null ? (string)(float)$poslednjaCena : '',
+    'vazi_od' => date('Y-m-d'),
+    'vazi_do' => ($pocetnaGodina + 1) . '-06-30',
+];
+$greskeDodele = [];
+
+// ---------- Dodela sobe ----------
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'dodeli') {
+    $deo = 'sobe';
+    $formaDodele = [
+        'soba_id' => (int)($_POST['soba_id'] ?? 0),
+        'skolska_godina' => trim((string)($_POST['skolska_godina'] ?? '')),
+        'mesecna_cena' => trim((string)($_POST['mesecna_cena'] ?? '')),
+        'vazi_od' => trim((string)($_POST['vazi_od'] ?? '')),
+        'vazi_do' => trim((string)($_POST['vazi_do'] ?? '')),
+    ];
+    $studentDodele = $smestajRepo->studentZaDodelu($izabraniStudentId);
+    $cena = str_replace(',', '.', $formaDodele['mesecna_cena']);
+    $vaziOd = datumIzForme($formaDodele['vazi_od']);
+    $vaziDo = datumIzForme($formaDodele['vazi_do']);
+    $sobeIds = array_map('intval', array_column($smestajRepo->sobe(), 'id'));
+
+    if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        $greskeDodele[] = 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.';
+    } else {
+        if ($studentDodele === null) {
+            $greskeDodele[] = 'Izaberi studenta iz pretrage.';
+        } elseif ($studentDodele['ima_ugovor']) {
+            $greskeDodele[] = $studentDodele['ime'] . ' ' . $studentDodele['prezime'] . ' već ima aktivan ugovor – prvo ga raskini.';
+        }
+        if (!in_array($formaDodele['soba_id'], $sobeIds, true)) {
+            $greskeDodele[] = 'Izaberi sobu sa spiska.';
+        }
+        if (!preg_match('/^(\d{4})\/(\d{2})$/', $formaDodele['skolska_godina'], $godine)
+            || ((int)$godine[1] + 1) % 100 !== (int)$godine[2]) {
+            $greskeDodele[] = 'Školska godina se upisuje kao npr. ' . $pocetnaGodina . '/' . substr((string)($pocetnaGodina + 1), -2) . '.';
+        }
+        if (!is_numeric($cena) || (float)$cena <= 0 || (float)$cena > NAJVISA_STANARINA) {
+            $greskeDodele[] = 'Mesečna cena mora biti broj veći od 0 (najviše ' . Format::novac(NAJVISA_STANARINA) . ').';
+        }
+        if ($vaziOd === null || $vaziDo === null) {
+            $greskeDodele[] = 'Upiši ispravne datume „važi od“ i „važi do“.';
+        } elseif ($vaziOd > $vaziDo) {
+            $greskeDodele[] = 'Datum „važi od“ ne sme biti posle datuma „važi do“.';
+        } elseif ($vaziDo < date('Y-m-d')) {
+            $greskeDodele[] = 'Ugovor koji je već istekao ne može da se doda (važi do je u prošlosti).';
+        }
+    }
+
+    if (empty($greskeDodele)) {
+        try {
+            $rezultat = $smestajRepo->dodeliSobu([
+                'student_id' => $izabraniStudentId,
+                'soba_id' => $formaDodele['soba_id'],
+                'skolska_godina' => $formaDodele['skolska_godina'],
+                'mesecna_cena' => round((float)$cena, 2),
+                'vazi_od' => $vaziOd,
+                'vazi_do' => $vaziDo,
+            ]);
+            (new AdminDnevnikRepository())->upisi($admin, 'smestaj', 'Dodeljena soba ' . $rezultat['soba'] . ': '
+                . $rezultat['student'] . ', ' . $formaDodele['skolska_godina'] . ', ' . Format::novac(round((float)$cena, 2))
+                . ' mesečno, ' . Format::datum($vaziOd) . '–' . Format::datum($vaziDo) . '.');
+            Poruka::postavi('success', 'Soba ' . $rezultat['soba'] . ' je dodeljena: ' . $rezultat['student'] . '. Zaduženje za stanarinu se pravi'
+                . ' dugmetom „Napravi zaduženja“ na delu Zaduženja.');
+            header('Location: admin_smestaj.php?deo=sobe');
+            exit;
+        } catch (mysqli_sql_exception $e) {
+            // Greška baze je i RuntimeException, pa se hvata prva – njen tekst nije za prikaz
+            $greskeDodele[] = 'Dodela trenutno nije uspela. Pokušaj ponovo.';
+        } catch (RuntimeException $e) {
+            // Poruke iz dodeliSobu(): student već ima ugovor, soba je u međuvremenu popunjena
+            $greskeDodele[] = $e->getMessage();
+        }
+    }
+}
+
+// ---------- Raskid ugovora ----------
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'raskini') {
+    if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        Poruka::postavi('danger', 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.');
+    } else {
+        try {
+            $rezultat = $smestajRepo->raskiniUgovor((int)($_POST['ugovor_id'] ?? 0));
+            $obrisano = $rezultat['obrisano'] > 0
+                ? '; obrisano ' . $rezultat['obrisano'] . ' ' . Format::mnozina($rezultat['obrisano'], 'neplaćeno zaduženje', 'neplaćena zaduženja', 'neplaćenih zaduženja') . ' za buduće mesece'
+                : '';
+            (new AdminDnevnikRepository())->upisi($admin, 'smestaj', 'Raskinut ugovor: ' . $rezultat['student'] . ', '
+                . $rezultat['soba'] . ', važi do ' . Format::datum(date('Y-m-d')) . $obrisano . '.');
+            Poruka::postavi('success', 'Ugovor za ' . $rezultat['student'] . ' (' . $rezultat['soba'] . ') je raskinut i važi do danas'
+                . $obrisano . '. Neplaćena stanarina za ovaj i ranije mesece ostaje dug.');
+        } catch (mysqli_sql_exception $e) {
+            Poruka::postavi('danger', 'Raskid trenutno nije uspeo. Pokušaj ponovo.');
+        } catch (RuntimeException $e) {
+            Poruka::postavi('danger', $e->getMessage());
+        }
+    }
+    header('Location: admin_smestaj.php?deo=sobe');
+    exit;
+}
+
 // ---------- Nova zaduženja ----------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'napravi_zaduzenja') {
     if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -112,6 +278,25 @@ foreach ($zaduzenja as &$z) {
 unset($z);
 
 $zbir = $smestajRepo->zbirZaMesec($mesec);
+
+// ---------- Sobe i ugovori ----------
+if ($deo === 'sobe') {
+    $sobePoDomu = [];
+    $slobodneSobe = [];
+    $kreveta = ['ukupno' => 0, 'zauzeto' => 0];
+    foreach ($smestajRepo->sobe() as $soba) {
+        $sobePoDomu[$soba['dom']][$soba['paviljon']][] = $soba;
+        $kreveta['ukupno'] += $soba['broj_kreveta'];
+        $kreveta['zauzeto'] += min($soba['zauzeto'], $soba['broj_kreveta']);
+        if ($soba['zauzeto'] < $soba['broj_kreveta']) {
+            $slobodneSobe[] = $soba;
+        }
+    }
+    $ugovori = $smestajRepo->aktivniUgovori();
+    $bezUgovora = $smestajRepo->studentiBezUgovora($trazi, BROJ_U_PRETRAZI);
+    $izabraniStudent = $izabraniStudentId > 0 ? $smestajRepo->studentZaDodelu($izabraniStudentId) : null;
+}
+
 $poruka = Poruka::uzmi();
 $csrfToken = $adminAuth->generateCsrfToken();
 

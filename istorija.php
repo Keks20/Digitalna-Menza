@@ -37,6 +37,7 @@ require_once __DIR__ . '/src/KarticaRepository.php';
 require_once __DIR__ . '/src/TransakcijaRepository.php';
 require_once __DIR__ . '/src/Poruka.php';
 require_once __DIR__ . '/src/Format.php';
+require_once __DIR__ . '/src/CsvIzvoz.php';
 
 const PO_STRANI = 10;
 const NAJVISE_ZA_IZVOZ = 1000;
@@ -90,18 +91,11 @@ function istorijaUrl(array $izmene = []): string
 $transakcijaRepo = new TransakcijaRepository();
 $izvoz = (string)($_GET['izvoz'] ?? '');
 
-// ---------- Izvoz u CSV (Excel ga otvara direktno) ----------
+// ---------- Izvoz u CSV (Excel ga otvara direktno; src/CsvIzvoz.php: BOM, ";", zaštita od CSV injection) ----------
 if ($izvoz === 'csv') {
-    $sve = $transakcijaRepo->istorija($karticaId, $filter + ['limit' => NAJVISE_ZA_IZVOZ]);
-
-    header('Content-Type: text/csv; charset=UTF-8');
-    header('Content-Disposition: attachment; filename="istorija_' . $od . '_' . $do . '.csv"');
-
-    $izlaz = fopen('php://output', 'w');
-    fwrite($izlaz, "\xEF\xBB\xBF");   // BOM da Excel prepozna UTF-8 (š, đ, č...)
-    fputcsv($izlaz, ['Datum', 'Broj transakcije', 'Opis', 'Tip', 'Način plaćanja', 'Status', 'Iznos (RSD)', 'Stanje posle (RSD)'], ';');
-    foreach ($sve as $t) {
-        fputcsv($izlaz, [
+    $redovi = [];
+    foreach ($transakcijaRepo->istorija($karticaId, $filter + ['limit' => NAJVISE_ZA_IZVOZ]) as $t) {
+        $redovi[] = [
             date('d.m.Y. H:i', strtotime($t->kreirano)),
             Format::brojTransakcije((int)$t->id, $t->kreirano),
             $t->opis,
@@ -110,9 +104,10 @@ if ($izvoz === 'csv') {
             Format::statusTransakcije($t->status),
             number_format($t->iznos, 2, ',', ''),
             $t->stanje_posle !== null ? number_format($t->stanje_posle, 2, ',', '') : '',
-        ], ';');
+        ];
     }
-    fclose($izlaz);
+    CsvIzvoz::posalji('istorija_' . $od . '_' . $do . '.csv',
+        ['Datum', 'Broj transakcije', 'Opis', 'Tip', 'Način plaćanja', 'Status', 'Iznos (RSD)', 'Stanje posle (RSD)'], $redovi);
     exit;
 }
 

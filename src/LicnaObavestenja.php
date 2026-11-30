@@ -9,7 +9,7 @@ require_once __DIR__ . '/TransakcijaRepository.php';
 /**
  * Lična obaveštenja u zvoncetu – poruke samo za jednog studenta, izračunate iz njegovih podataka:
  *   – IPS uplata je stigla (banka je potvrdila) ili je istekla, u poslednja 3 dana,
- *   – stanarina dospeva za 3 dana ili manje, ili kasni,
+ *   – stanarina dospeva za 3 dana ili manje, ili kasni (i posle raskida ugovora – neplaćena stanarina ostaje dug),
  *   – od kupljenih obroka ovog meseca ostala su još 1–2 (samo vrste koje student sme da koristi).
  *
  * Ništa se ne upisuje u bazu: poruka postoji dok važi uslov (uplata stara do 3 dana, neplaćena stanarina,
@@ -145,7 +145,7 @@ class LicnaObavestenja
             'SELECT z.mesec, z.iznos, z.rok_placanja
              FROM smestaj_zaduzenja z
              JOIN smestaj_ugovori u ON u.id = z.ugovor_id
-             WHERE u.student_id = ? AND u.aktivan = 1 AND z.placeno = 0
+             WHERE u.student_id = ? AND z.placeno = 0
                AND z.rok_placanja <= CURDATE() + INTERVAL ? DAY
              ORDER BY z.mesec'
         );

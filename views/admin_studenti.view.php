@@ -51,13 +51,57 @@ $ukupnoKartica = array_sum($brojPoStatusu);
             </a>
           <?php endforeach; ?>
         </nav>
-        <form method="get" action="admin_studenti.php" class="payments-search students-search ms-lg-auto" role="search">
+        <div class="payments-search students-search ms-lg-auto" role="search">
+          <?php echo ikonica('pretraga', 'search-icon'); ?>
+          <input type="search" class="form-control app-input" name="q" form="formaFilteri" value="<?php echo htmlspecialchars($q); ?>"
+                 maxlength="100" placeholder="Ime, indeks ili broj kartice" aria-label="Pretraga studenata" />
+        </div>
+      </div>
+
+      <!-- Filteri po kategoriji (GET, zajedno sa pretragom); izbor odmah šalje formu, bez JS-a dugme „Primeni“ -->
+      <div class="students-filters d-flex flex-wrap align-items-end gap-2 mb-3">
+        <form method="get" action="admin_studenti.php" id="formaFilteri" class="d-flex flex-wrap align-items-end gap-2">
           <?php if ($filterStatus !== ''): ?>
             <input type="hidden" name="status" value="<?php echo htmlspecialchars($filterStatus); ?>" />
           <?php endif; ?>
-          <?php echo ikonica('pretraga', 'search-icon'); ?>
-          <input type="search" class="form-control app-input" name="q" value="<?php echo htmlspecialchars($q); ?>"
-                 maxlength="100" placeholder="Ime, indeks ili broj kartice" aria-label="Pretraga studenata" />
+          <div class="st-filter">
+            <label for="filterFinansiranje" class="st-filter-label">Finansiranje</label>
+            <select class="form-select app-input" id="filterFinansiranje" name="finansiranje" data-salje-formu>
+              <?php foreach ($FILTERI_FINANSIRANJA as $vrednost => $naziv): ?>
+                <option value="<?php echo $vrednost; ?>"<?php echo $filterFinansiranje === $vrednost ? ' selected' : ''; ?>><?php echo $naziv; ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="st-filter">
+            <label for="filterPrebivaliste" class="st-filter-label">Prebivalište</label>
+            <select class="form-select app-input" id="filterPrebivaliste" name="prebivaliste" data-salje-formu>
+              <?php foreach ($FILTERI_PREBIVALISTA as $vrednost => $naziv): ?>
+                <option value="<?php echo $vrednost; ?>"<?php echo $filterPrebivaliste === $vrednost ? ' selected' : ''; ?>><?php echo $naziv; ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="st-filter">
+            <label for="filterDom" class="st-filter-label">U domu</label>
+            <select class="form-select app-input" id="filterDom" name="dom" data-salje-formu>
+              <?php foreach ($FILTERI_DOMA as $vrednost => $naziv): ?>
+                <option value="<?php echo $vrednost; ?>"<?php echo $filterDom === $vrednost ? ' selected' : ''; ?>><?php echo $naziv; ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <noscript><button type="submit" class="btn btn-app btn-app-outline st-filter-btn">Primeni</button></noscript>
+          <?php if ($imaFiltera): ?>
+            <a href="<?php echo htmlspecialchars(adminStudentiUrl(['finansiranje' => '', 'prebivaliste' => '', 'dom' => '', 'strana' => 1])); ?>"
+               class="st-filter-reset">Poništi filtere</a>
+          <?php endif; ?>
+        </form>
+
+        <form method="post" action="admin_studenti.php" class="ms-md-auto">
+          <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
+          <input type="hidden" name="akcija" value="izvoz" />
+          <?php echo $skrivenaPoljaFiltera; ?>
+          <button type="submit" class="btn btn-app btn-app-outline st-filter-btn"<?php echo $ukupno === 0 ? ' disabled' : ''; ?>>
+            <?php echo ikonica('preuzmi'); ?> Izvezi CSV<span class="visually-hidden"> (<?php echo $ukupno; ?> <?php echo Format::mnozina($ukupno, 'student', 'studenta', 'studenata'); ?>)</span>
+          </button>
         </form>
       </div>
 
@@ -105,9 +149,7 @@ $ukupnoKartica = array_sum($brojPoStatusu);
               <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
               <input type="hidden" name="akcija" value="<?php echo $blokirana ? 'odblokiraj' : 'blokiraj'; ?>" />
               <input type="hidden" name="kartica_id" value="<?php echo (int)$s['kartica_id']; ?>" />
-              <input type="hidden" name="filter_q" value="<?php echo htmlspecialchars($q); ?>" />
-              <input type="hidden" name="filter_status" value="<?php echo htmlspecialchars($filterStatus); ?>" />
-              <input type="hidden" name="filter_strana" value="<?php echo $strana; ?>" />
+              <?php echo $skrivenaPoljaFiltera; ?>
               <?php if ($blokirana): ?>
                 <button type="submit" class="btn-pay btn-pay-ok"
                         aria-label="Odblokiraj karticu: <?php echo htmlspecialchars($imePrezime); ?>"><?php echo ikonica('kvacica'); ?> Odblokiraj</button>
@@ -155,9 +197,7 @@ $ukupnoKartica = array_sum($brojPoStatusu);
           <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
           <input type="hidden" name="akcija" value="kategorija" />
           <input type="hidden" name="student_id" id="kategorijaStudentId" value="" />
-          <input type="hidden" name="filter_q" value="<?php echo htmlspecialchars($q); ?>" />
-          <input type="hidden" name="filter_status" value="<?php echo htmlspecialchars($filterStatus); ?>" />
-          <input type="hidden" name="filter_strana" value="<?php echo $strana; ?>" />
+          <?php echo $skrivenaPoljaFiltera; ?>
 
           <div class="modal-header">
             <div>
@@ -188,7 +228,8 @@ $ukupnoKartica = array_sum($brojPoStatusu);
             <div class="note-box mt-3">
               <?php echo ikonica('info'); ?>
               <p>
-                Budžet – osnovna cena obroka; samofinansiranje – trostruka cena.
+                Budžet – budžetska cena obroka; samofinansiranje – <?php echo htmlspecialchars($opisCeneSf); ?>
+                (podešava se na strani „Jelovnik i cene“).
                 Ko živi u Kragujevcu (a nije u domu) može da kupi samo ručak.
                 Već kupljeni obroci na koje kategorija nema pravo ne mogu da se iskoriste i ističu poslednjeg dana meseca.
               </p>

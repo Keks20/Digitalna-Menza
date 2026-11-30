@@ -4,18 +4,19 @@
  * Student i njegova kategorija.
  *
  * Kategorija (finansiranje + mesto stanovanja) određuje kupovinu obroka:
- *   budžet, van Kragujevca ili u domu        – sva tri obroka, osnovna cena
- *   samofinansiranje, van Kragujevca         – sva tri obroka, trostruka cena
- *   budžet, živi u Kragujevcu                – samo ručak, osnovna cena
- *   samofinansiranje, živi u Kragujevcu      – samo ručak, trostruka cena
+ *   budžet, van Kragujevca ili u domu        – sva tri obroka, budžetska cena
+ *   samofinansiranje, van Kragujevca         – sva tri obroka, cena za samofinansirajuće
+ *   budžet, živi u Kragujevcu                – samo ručak, budžetska cena
+ *   samofinansiranje, živi u Kragujevcu      – samo ručak, cena za samofinansirajuće
  * Student sa aktivnim ugovorom u studentskom domu se računa kao da živi van Kragujevca.
+ * Cena obroka se računa samo u src/Cenovnik.php (budžetska × faktor ili posebna cena, po podešavanju administratora).
  */
 class Student
 {
     /** id ručka u tabeli tipovi_obroka – jedini obrok za studente koji žive u Kragujevcu */
     public const RUCAK_ID = 2;
 
-    /** Koliko puta je obrok skuplji za samofinansirajuće studente */
+    /** Podrazumevani faktor za samofinansirajuće – važi samo dok podešavanje ne postoji (src/Cenovnik.php) */
     public const FAKTOR_SAMOFINANSIRANJE = 3;
 
     public const FINANSIRANJA = [
@@ -93,12 +94,6 @@ class Student
         return !$this->samoRucak() || $tipObrokaId === self::RUCAK_ID;
     }
 
-    /** Cena jednog obroka za ovog studenta: osnovna cena iz baze, za samofinansirajuće trostruka */
-    public function cenaObroka(float $osnovnaCena): float
-    {
-        return round($osnovnaCena * ($this->jeSamofinansirajuci() ? self::FAKTOR_SAMOFINANSIRANJE : 1), 2);
-    }
-
     /** "Budžet · studentski dom", "Samofinansiranje · Kragujevac" ... */
     public function nazivKategorije(): string
     {
@@ -110,12 +105,12 @@ class Student
         return (self::FINANSIRANJA[$this->finansiranje] ?? $this->finansiranje) . ' · ' . $mesto;
     }
 
-    /** Rečenica o pravima kategorije (profil, kupovina) */
-    public function opisKategorije(): string
+    /** Rečenica o pravima kategorije (profil, kupovina); opis cene za samofinansirajuće je iz cenovnika */
+    public function opisKategorije(Cenovnik $cenovnik): string
     {
         $obroci = $this->samoRucak() ? 'Možeš da kupiš samo ručak' : 'Možeš da kupiš doručak, ručak i večeru';
         $cena = $this->jeSamofinansirajuci()
-            ? 'po ceni za samofinansirajuće studente (' . self::FAKTOR_SAMOFINANSIRANJE . '× osnovna cena)'
+            ? 'po ceni za samofinansirajuće studente (' . $cenovnik->opisCeneSamofinansiranja() . ')'
             : 'po ceni za studente na budžetu';
         return $obroci . ' ' . $cena . '.';
     }

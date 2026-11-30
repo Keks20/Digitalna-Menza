@@ -38,6 +38,7 @@ pa se pravi podaci platnih kartica nigde ne obrađuju.
 | XSS | sve iz baze i od korisnika ide kroz `htmlspecialchars()`; JavaScript ubacuje tekst preko `textContent` | `views/`, `js/` |
 | Profilna slika | najviše 2 MB i 4000 × 4000 px, tip proveren po sadržaju (`finfo`, `getimagesize`), novo nasumično ime fajla; sa GD-om se slika iscrtava iznova (256 × 256 JPG), pa se gube skriveni podaci i EXIF (GPS); bez GD-a samo kvadrat do 1024 px; u `uploads/` PHP se ne izvršava i služe se samo slike | `profil.php`, `src/ProfilnaSlika.php`, `uploads/.htaccess` |
 | Kviz | najviše 5 slanja iz jedne sesije za 10 minuta i 20 sa iste adrese za sat; kviz rešen za manje od 10 s se ne prihvata | `kviz.php` |
+| CSV injection | u izvozu studenata (admin) i istorije (student) ćelija koja počinje sa `=`, `+`, `-`, `@`, tabom ili novim redom dobija `'` na početku, pa je Excel prikazuje kao tekst i ne izvršava kao formulu (npr. ime `=HYPERLINK(...)` ili telefon `+381…`); čist broj (`-1200,00`) ostaje broj jer ne može biti formula; fajl je UTF-8 sa BOM-om i separatorom `;`; izvoz samo za admina, POST sa CSRF tokenom, upis u dnevnik | `src/CsvIzvoz.php`, `admin_studenti.php` (akcija `izvoz`), `istorija.php` (`?izvoz=csv`) |
 
 ## 4. Novac
 
@@ -50,6 +51,9 @@ pa se pravi podaci platnih kartica nigde ne obrađuju.
 | Platna kartica | čuvaju se samo poslednje 4 cifre; pun broj i CVC se nikad ne upisuju | `dopuna_kartica.php`, `src/PlatniSistem.php` |
 | IPS uplata | ne menja stanje dok je banka ne potvrdi; posle 30 minuta bez potvrde dobija status „isteklo“ | `TransakcijaRepository::potvrdiUplatu()`, `oznaciIstekleUplate()` |
 | Refundacija | samo sopstvena uplata, u roku od 60 minuta i dok se posle nje ništa nije platilo | `TransakcijaRepository::refundirajUplatu()` |
+| Zaključavanje sobe pri dodeli | dodela sobe je jedna transakcija: zaključaju se red studenta pa red sobe (`SELECT … FOR UPDATE`), pa se tek onda proverava da student nema aktivan ugovor i da soba ima slobodan krevet; drugi administrator koji u isto vreme dodeljuje isti krevet čeka i dobija „soba je popunjena“ (provereno sa dve istovremene sesije); raskid ugovora i brisanje budućih neplaćenih zaduženja su takođe jedna transakcija | `SmestajRepository::dodeliSobu()`, `raskiniUgovor()`, `admin_smestaj.php` |
+| Cena samo na jednom mestu | cena obroka za studenta (budžet, samofinansiranje po faktoru ili ručno) računa se samo u `Cenovnik`; promena cena (način, faktor, budžetske i ručne cene) se čuva u jednoj transakciji baze i upisuje u dnevnik | `src/Cenovnik.php`, `admin_jelovnik.php` |
+| Zaštita kupovine od promene cene | forma šalje iznos koji je student video; server ponovo računa iznos po trenutnim cenama i ako se razlikuje (admin je u međuvremenu promenio cene) ništa ne naplaćuje i prikazuje nove cene; iznos iz pregledača služi samo za poređenje, nikad za naplatu | `kupovina.php`, `TransakcijaRepository::kupiObroke()`, `src/PromenjenaCenaException.php` |
 
 ## 5. QR bon i kasa
 
@@ -68,7 +72,7 @@ pa se pravi podaci platnih kartica nigde ne obrađuju.
 | „Zapamti me“ | pamti se samo broj kartice (kolačić `menza_kartica`, 30 dana, `HttpOnly`, `SameSite=Lax`, `Secure` na HTTPS-u), nikad lozinka ni sesija; prihvata se samo tačno 12 cifara; isticanje sesije posle 20 minuta ostaje | `src/Auth.php`, `login.php` |
 | Strana za greške | korisnik nikad ne vidi PHP grešku ni putanje; greška ide u PHP dnevnik, a prikazuje se `greska.php` (403, 404, 500) | `src/Greske.php`, `greska.php` |
 | Tajne van koda | lozinka baze i ključ za QR bon se na pravom serveru stavljaju u `config.local.php`, koji ne ide na GitHub | `config.sample.php`, `.gitignore` |
-| Dnevnik admin akcija | prijava zaposlenih, blokiranje kartice, promena kategorije, cene, jelovnik, obaveštenja i zaduženja se upisuju (ko, šta, kada, IP); zapisi se ne menjaju i ne brišu | `src/AdminDnevnikRepository.php`, `admin_dnevnik.php` |
+| Dnevnik admin akcija | prijava zaposlenih, blokiranje kartice, promena kategorije, cene (i način cene za samofinansirajuće), jelovnik, obaveštenja, zaduženja, izvoz studenata u CSV i dodela / raskid ugovora o smeštaju se upisuju (ko, šta, kada, IP); zapisi se ne menjaju i ne brišu | `src/AdminDnevnikRepository.php`, `admin_dnevnik.php` |
 
 ## 7. Poznata ograničenja (prototip)
 
