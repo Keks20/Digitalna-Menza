@@ -194,7 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         CsvIzvoz::posalji('studenti_' . date('Y-m-d') . '.csv', [
             'Indeks', 'Ime', 'Prezime', 'Ustanova', 'E-adresa', 'Telefon', 'Broj kartice', 'Status kartice',
             'Finansiranje', 'Prebivalište', 'U domu', 'Stanje na kartici (RSD)',
-        ], $redovi);
+        ], $redovi, [11]);   // samo stanje je iznos; telefon "+381…" uvek ostaje tekst
         exit;
     }
 

@@ -299,6 +299,16 @@ class SmestajRepository extends BaseRepository
         return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     }
 
+    /** Koliko studenata nema aktivan ugovor (kartica zbira na delu „Sobe i ugovori“) */
+    public function brojBezUgovora(): int
+    {
+        $result = $this->conn->query(
+            'SELECT COUNT(*) AS broj FROM studenti st
+             WHERE NOT EXISTS (SELECT 1 FROM smestaj_ugovori u WHERE u.student_id = st.id AND u.aktivan = 1)'
+        );
+        return (int)$result->fetch_assoc()['broj'];
+    }
+
     /** Jedan student za formu dodele: ['id', 'ime', 'prezime', 'broj_indeksa', 'broj_kartice', 'ima_ugovor'] ili null */
     public function studentZaDodelu(int $studentId): ?array
     {

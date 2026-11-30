@@ -123,20 +123,24 @@
 }
 
 /* ---------- Sobe i ugovori ---------- */
-.rooms-total {
-  color: var(--muted);
-  font-size: 14px;
+.rooms-progress {
+  height: 7px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: #e2e6ee;
 }
 
-.rooms-total strong {
-  color: var(--text);
+.rooms-progress .progress-bar {
+  border-radius: 999px;
+  background: var(--blue);
 }
 
 .rooms-legend {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px 16px;
-  margin: 0 0 6px;
+  margin: 0;
   padding: 0;
   list-style: none;
   color: var(--muted);
@@ -150,62 +154,153 @@
 }
 
 .room-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1.5px solid;
+}
+
+.rooms-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0 !important;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f1f6fd;
+  color: var(--blue-dark);
+  font-size: 13.5px;
+}
+
+.rooms-hint svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
 }
 
 .rooms-group {
-  margin: 16px 0 8px;
+  margin: 20px 0 10px;
   font-size: 14px;
   font-weight: 700;
 }
 
+.rooms-group span {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .rooms-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Pločica sobe: broj gore, kreveti dole; boja pozadine i ivice = popunjenost (tekst ostaje taman) */
 .room-tile {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid #e2e5ec;
-  border-left-width: 4px;
-  border-radius: 8px;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid #e2e5ec;
+  border-radius: 12px;
   background: #fff;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
 }
 
 .room-no {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 700;
+  line-height: 1;
 }
 
 .room-beds {
-  color: var(--muted);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
+  display: flex;
+  gap: 4px;
 }
 
-/* Boja ivice = popunjenost (tekst ostaje taman, kontrast ne zavisi od boje) */
-.room-tile.is-free,
-.room-dot.is-free { border-left-color: #2f9e5b; }
-.room-dot.is-free { background: #2f9e5b; }
-.room-tile.is-partial,
-.room-dot.is-partial { border-left-color: #e8832a; }
-.room-dot.is-partial { background: #e8832a; }
-.room-tile.is-full { border-left-color: #9aa1b1; background: #f3f5f8; }
-.room-dot.is-full { background: #9aa1b1; }
+/* Jedan krevet: prazan kvadratić, zauzet je popunjen */
+.bed {
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  opacity: 0.75;
+}
 
+.bed.is-taken {
+  background: currentColor;
+  opacity: 1;
+}
+
+.rooms-legend .bed {
+  color: #5b6475;
+}
+
+.room-tile.is-free,
+.room-dot.is-free {
+  border-color: #8fd0a8;
+  background: #effaf3;
+}
+
+.room-tile.is-free .room-beds { color: #1f7d45; }
+
+/* Delimično zauzeta je najčešća, pa je mirnija: bela pozadina, boja samo na krevetima */
+.room-tile.is-partial,
+.room-dot.is-partial {
+  border-color: #f0d2ad;
+  background: #fff;
+}
+
+.room-tile.is-partial .room-beds { color: #b8550d; }
+
+.room-tile.is-full,
+.room-dot.is-full {
+  border-color: #d5d9e1;
+  background: #f1f3f6;
+}
+
+.room-tile.is-full .room-beds { color: #8b93a5; }
+.room-tile.is-full .room-no { color: #626a7c; }
+
+/* Kad je student izabran, slobodne sobe su dugmad za izbor */
+.room-tile.is-pickable {
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
+}
+
+.room-tile.is-pickable:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(11, 37, 69, 0.08);
+}
+
+.room-tile.is-pickable:focus-visible {
+  outline: 3px solid rgba(30, 95, 192, 0.45);
+  outline-offset: 2px;
+}
+
+.room-tile.is-pickable[aria-pressed="true"] {
+  border-color: var(--blue);
+  background: #e6eefb;
+  box-shadow: 0 0 0 2px var(--blue);
+}
+
+.room-tile.is-pickable[aria-pressed="true"] .room-beds {
+  color: var(--blue);
+}
+
+/* Aktivni ugovori */
 .contract-head,
 .contract-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr) auto;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr) auto;
   align-items: center;
   gap: 14px;
   padding: 0 14px;
@@ -239,15 +334,102 @@
   font-size: 13.5px;
 }
 
+.room-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ebe3f8;
+  color: #4b2a8a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .contract-price {
   text-align: right;
   font-weight: 700;
   white-space: nowrap;
 }
 
+.avatar-sm {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  font-size: 12.5px;
+}
+
+/* Dodela sobe */
+@media (min-width: 1200px) {
+  .assign-panel {
+    position: sticky;
+    top: 24px;
+  }
+}
+
+.assign-steps {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.assign-steps li {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f3f5f8;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.step-no {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1.5px solid #c9cfda;
+  font-size: 12px;
+}
+
+.step-no svg {
+  width: 13px;
+  height: 13px;
+}
+
+.assign-steps li.is-active {
+  background: #e6eefb;
+  color: var(--blue-dark);
+}
+
+.assign-steps li.is-active .step-no {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.assign-steps li.is-done {
+  background: #e3f5ea;
+  color: #1b5e36;
+}
+
+.assign-steps li.is-done .step-no {
+  border-color: #1f7d45;
+  background: #1f7d45;
+  color: #fff;
+}
+
 .assign-student {
   padding: 12px 14px;
-  border-radius: 10px;
+  border: 1px solid #d6e3f8;
+  border-radius: 12px;
   background: #f1f6fd;
 }
 
@@ -261,6 +443,15 @@
   max-width: none;
 }
 
+.assign-caption {
+  margin: 0 0 4px !important;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
 .assign-list {
   margin: 0;
   padding: 0;
@@ -269,16 +460,44 @@
 
 .assign-list li {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 10px 0;
   border-top: 1px solid #eceff4;
 }
 
-.assign-list .btn-pay {
+.assign-list li:first-child {
+  border-top: 0;
+}
+
+.assign-list .tag {
+  vertical-align: 1px;
+}
+
+.assign-pick {
+  display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border: 1px solid #c9d8f2;
+  border-radius: 8px;
+  color: var(--blue);
+  font-size: 13.5px;
+  font-weight: 600;
   text-decoration: none;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.assign-pick svg {
+  width: 14px;
+  height: 14px;
+}
+
+.assign-pick:hover {
+  border-color: var(--blue);
+  background: #f1f6fd;
 }
 
 /* Telefon: student i iznos gore, ostalo ispod */
