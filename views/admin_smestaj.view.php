@@ -1,7 +1,7 @@
 <?php
 /**
  * PRIKAZ: admin – smeštaj: ko je platio stanarinu za mesec, pravljenje mesečnih zaduženja,
- * sobe sa popunjenošću, aktivni ugovori, dodela sobe i raskid ugovora (deo „Sobe i ugovori“).
+ * sobe sa popunjenošću (paviljoni u kolonama), aktivni ugovori, dodela sobe, promena sobe i raskid ugovora (deo „Sobe i ugovori“).
  *
  * U Figmi nema ovog ekrana – prati izgled "Uplate i obaveštenja" (filteri, pretraga, redovi tabele).
  * Spisak promenljivih je na vrhu admin_smestaj.php.
@@ -11,7 +11,7 @@ $naslovStrane = 'Smeštaj';
 $aktivnaStrana = 'admin_smestaj.php';
 // .btn-choice je iz jelovnik.css; filteri i pretraga (.btn-choice-sm, .payments-search) iz admin_uplate.css
 $stilovi = ['css/jelovnik.css', 'css/admin_uplate.css', 'css/admin_studenti.css', 'css/admin_smestaj.css'];   // .choice-count-gray iz admin_studenti.css
-$skripte = ['js/admin_smestaj.js'];   // klik na slobodnu sobu je bira u formi za dodelu
+$skripte = ['js/admin_smestaj.js'];   // klik na slobodnu sobu je bira u formi za dodelu ili promenu sobe
 require __DIR__ . '/delovi/zaglavlje.php';
 require __DIR__ . '/delovi/admin_meni.php';
 
@@ -222,7 +222,7 @@ function skriveniFilter(array $polja): string
         <section class="stat-card h-100">
           <span class="tint-box tint-orange"><?php echo ikonica('studenti'); ?></span>
           <p class="stat-num"><?php echo (int)$brojBezUgovora; ?></p>
-          <p class="stat-text">Studenata bez ugovora</p>
+          <p class="stat-text">Bez sobe · budžet, van Kragujevca</p>
         </section>
       </div>
     </div>
@@ -244,39 +244,66 @@ function skriveniFilter(array $polja): string
           <?php if ($izborSobe): ?>
             <p class="rooms-hint">
               <?php echo ikonica('info'); ?>
-              <span>Klikni sobu sa slobodnim krevetom da je izabereš za
-                <strong><?php echo htmlspecialchars($izabraniStudent['ime'] . ' ' . $izabraniStudent['prezime']); ?></strong>.</span>
+              <?php if ($premestanje !== null): ?>
+                <span>Klikni sobu sa slobodnim krevetom u koju prelazi
+                  <strong><?php echo htmlspecialchars($premestanje['ime'] . ' ' . $premestanje['prezime']); ?></strong>.</span>
+              <?php else: ?>
+                <span>Klikni sobu sa slobodnim krevetom da je izabereš za
+                  <strong><?php echo htmlspecialchars($izabraniStudent['ime'] . ' ' . $izabraniStudent['prezime']); ?></strong>.</span>
+              <?php endif; ?>
             </p>
           <?php endif; ?>
+          <?php
+            $trenutnaSoba = $premestanje !== null ? (int)$premestanje['soba_id'] : 0;
+            $izabranaSoba = $premestanje !== null ? (int)$formaPremestanja['soba_id'] : (int)$formaDodele['soba_id'];
+          ?>
           <?php foreach ($sobePoDomu as $nazivDoma => $paviljoni): ?>
-            <?php foreach ($paviljoni as $paviljon => $sobeUPaviljonu): ?>
-              <h3 class="rooms-group"><?php echo htmlspecialchars($nazivDoma); ?> <span>· paviljon <?php echo htmlspecialchars($paviljon); ?></span></h3>
-              <ul class="rooms-grid">
-                <?php foreach ($sobeUPaviljonu as $soba): ?>
-                  <?php
-                    $slobodno = max(0, $soba['broj_kreveta'] - $soba['zauzeto']);
-                    $stanjeSobe = $soba['zauzeto'] === 0 ? 'is-free' : ($slobodno === 0 ? 'is-full' : 'is-partial');
-                    $opisSobe = 'Soba ' . $soba['broj'] . ', ' . ($slobodno === 0 ? 'popunjena' : 'slobodno ' . $slobodno . ' od ' . $soba['broj_kreveta'] . ' kreveta');
-                    $dugme = $izborSobe && $slobodno > 0;
-                  ?>
-                  <li>
-                    <?php if ($dugme): ?>
-                      <button type="button" class="room-tile <?php echo $stanjeSobe; ?> is-pickable" data-izaberi-sobu="<?php echo (int)$soba['id']; ?>"
-                              aria-pressed="<?php echo (int)$formaDodele['soba_id'] === (int)$soba['id'] ? 'true' : 'false'; ?>"
-                              aria-label="<?php echo htmlspecialchars('Izaberi: ' . $nazivDoma . ', paviljon ' . $paviljon . ', ' . lcfirst($opisSobe)); ?>">
-                    <?php else: ?>
-                      <div class="room-tile <?php echo $stanjeSobe; ?>">
-                        <span class="visually-hidden"><?php echo htmlspecialchars($opisSobe); ?></span>
-                    <?php endif; ?>
-                      <span class="room-no" aria-hidden="true"><?php echo htmlspecialchars($soba['broj']); ?></span>
-                      <span class="room-beds" aria-hidden="true">
-                        <?php for ($k = 0; $k < $soba['broj_kreveta']; $k++): ?><span class="bed<?php echo $k < $soba['zauzeto'] ? ' is-taken' : ''; ?>"></span><?php endfor; ?>
-                      </span>
-                    <?php echo $dugme ? '</button>' : '</div>'; ?>
-                  </li>
-                <?php endforeach; ?>
-              </ul>
-            <?php endforeach; ?>
+            <h3 class="rooms-group"><?php echo htmlspecialchars($nazivDoma); ?></h3>
+            <!-- Paviljoni jedan pored drugog: svaka kolona je jedan paviljon, prvo sobe sa slobodnim krevetom -->
+            <div class="pavilions">
+              <?php foreach ($paviljoni as $paviljon => $sobeUPaviljonu): ?>
+                <?php $zbirPaviljona = $paviljonZbir[$nazivDoma][$paviljon]; ?>
+                <section class="pavilion" aria-label="<?php echo htmlspecialchars($nazivDoma . ', paviljon ' . $paviljon); ?>">
+                  <header class="pavilion-head">
+                    <span class="pavilion-name">Paviljon <?php echo htmlspecialchars($paviljon); ?></span>
+                    <span class="pavilion-free"><?php echo (int)$zbirPaviljona['slobodno']; ?> <?php echo Format::mnozina((int)$zbirPaviljona['slobodno'], 'slobodan', 'slobodna', 'slobodnih'); ?> od <?php echo (int)$zbirPaviljona['ukupno']; ?></span>
+                  </header>
+                  <ul class="pavilion-rooms">
+                    <?php $prvaPuna = true; ?>
+                    <?php foreach ($sobeUPaviljonu as $soba): ?>
+                      <?php
+                        $slobodno = max(0, $soba['broj_kreveta'] - $soba['zauzeto']);
+                        $stanjeSobe = $soba['zauzeto'] === 0 ? 'is-free' : ($slobodno === 0 ? 'is-full' : 'is-partial');
+                        $tekstStanja = $slobodno === 0 ? 'popunjena' : ($soba['zauzeto'] === 0 ? 'slobodna' : $slobodno . ' ' . Format::mnozina($slobodno, 'slobodan', 'slobodna', 'slobodnih'));
+                        $opisSobe = 'Soba ' . $soba['broj'] . ', ' . ($slobodno === 0 ? 'popunjena' : 'slobodno ' . $slobodno . ' od ' . $soba['broj_kreveta'] . ' kreveta');
+                        $jeTrenutna = (int)$soba['id'] === $trenutnaSoba;
+                        $dugme = $izborSobe && $slobodno > 0 && !$jeTrenutna;
+                      ?>
+                      <?php if ($slobodno === 0 && $prvaPuna): ?>
+                        <?php $prvaPuna = false; ?>
+                        <li class="pavilion-divider" aria-hidden="true">Popunjene</li>
+                      <?php endif; ?>
+                      <li>
+                        <?php if ($dugme): ?>
+                          <button type="button" class="room-tile <?php echo $stanjeSobe; ?> is-pickable" data-izaberi-sobu="<?php echo (int)$soba['id']; ?>"
+                                  aria-pressed="<?php echo $izabranaSoba === (int)$soba['id'] ? 'true' : 'false'; ?>"
+                                  aria-label="<?php echo htmlspecialchars('Izaberi: ' . $nazivDoma . ', paviljon ' . $paviljon . ', ' . lcfirst($opisSobe)); ?>">
+                        <?php else: ?>
+                          <div class="room-tile <?php echo $stanjeSobe; ?><?php echo $jeTrenutna ? ' is-current' : ''; ?>">
+                            <span class="visually-hidden"><?php echo htmlspecialchars($opisSobe . ($jeTrenutna ? ', sadašnja soba' : '')); ?></span>
+                        <?php endif; ?>
+                          <span class="room-no" aria-hidden="true"><?php echo htmlspecialchars($soba['broj']); ?></span>
+                          <span class="room-beds" aria-hidden="true">
+                            <?php for ($k = 0; $k < $soba['broj_kreveta']; $k++): ?><span class="bed<?php echo $k < $soba['zauzeto'] ? ' is-taken' : ''; ?>"></span><?php endfor; ?>
+                          </span>
+                          <span class="room-state" aria-hidden="true"><?php echo $jeTrenutna ? 'sadašnja' : $tekstStanja; ?></span>
+                        <?php echo $dugme ? '</button>' : '</div>'; ?>
+                      </li>
+                    <?php endforeach; ?>
+                  </ul>
+                </section>
+              <?php endforeach; ?>
+            </div>
           <?php endforeach; ?>
         </section>
 
@@ -297,8 +324,9 @@ function skriveniFilter(array $polja): string
               <?php
                 $imeUgovora = $u['ime'] . ' ' . $u['prezime'];
                 $sobaUgovora = $u['dom'] . ' · ' . $u['paviljon'] . ' ' . $u['soba'];
+                $sePremesta = $premestanje !== null && (int)$premestanje['id'] === (int)$u['id'];
               ?>
-              <article class="contract-row">
+              <article class="contract-row<?php echo $sePremesta ? ' is-moving' : ''; ?>">
                 <div class="contract-student d-flex align-items-center gap-2 min-w-0">
                   <span class="avatar avatar-sm" aria-hidden="true"><?php echo htmlspecialchars(mb_substr($u['ime'], 0, 1) . mb_substr($u['prezime'], 0, 1)); ?></span>
                   <div class="min-w-0">
@@ -315,26 +343,82 @@ function skriveniFilter(array $polja): string
                   <span class="d-md-block">do <?php echo date('d.m.Y.', strtotime($u['vazi_do'])); ?></span>
                 </div>
                 <div class="contract-price"><?php echo Format::novac($u['mesecna_cena']); ?></div>
-                <form method="post" action="admin_smestaj.php?deo=sobe" class="contract-action"
-                      data-potvrda="<?php echo htmlspecialchars('Raskinuti ugovor za ' . $imeUgovora . ' (' . $sobaUgovora . ')? Ugovor važi do danas; neplaćena stanarina za ovaj i ranije mesece ostaje dug, a neplaćena zaduženja za buduće mesece se brišu.'); ?>">
-                  <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
-                  <input type="hidden" name="akcija" value="raskini" />
-                  <input type="hidden" name="ugovor_id" value="<?php echo (int)$u['id']; ?>" />
-                  <button type="submit" class="btn-pay btn-pay-no" aria-label="Raskini ugovor: <?php echo htmlspecialchars($imeUgovora); ?>">
-                    <?php echo ikonica('iks'); ?> Raskini
-                  </button>
-                </form>
+                <div class="contract-action">
+                  <a href="admin_smestaj.php?deo=sobe&amp;premesti=<?php echo (int)$u['id']; ?>#dodela" class="btn-pay btn-pay-move<?php echo $sePremesta ? ' active' : ''; ?>"
+                     <?php echo $sePremesta ? 'aria-current="true"' : ''; ?> aria-label="Promeni sobu: <?php echo htmlspecialchars($imeUgovora); ?>">
+                    <?php echo ikonica('olovka'); ?> Promeni sobu
+                  </a>
+                  <form method="post" action="admin_smestaj.php?deo=sobe"
+                        data-potvrda="<?php echo htmlspecialchars('Raskinuti ugovor za ' . $imeUgovora . ' (' . $sobaUgovora . ')? Ugovor važi do danas; neplaćena stanarina za ovaj i ranije mesece ostaje dug, a neplaćena zaduženja za buduće mesece se brišu.'); ?>">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
+                    <input type="hidden" name="akcija" value="raskini" />
+                    <input type="hidden" name="ugovor_id" value="<?php echo (int)$u['id']; ?>" />
+                    <button type="submit" class="btn-pay btn-pay-no" aria-label="Raskini ugovor: <?php echo htmlspecialchars($imeUgovora); ?>">
+                      <?php echo ikonica('iks'); ?> Raskini
+                    </button>
+                  </form>
+                </div>
               </article>
             <?php endforeach; ?>
           <?php endif; ?>
         </section>
       </div>
 
-      <!-- Dodela sobe: 1) student bez ugovora, 2) soba i uslovi ugovora (na telefonu i tabletu prva) -->
+      <!-- Dodela sobe: 1) student bez ugovora, 2) soba i uslovi ugovora (na telefonu i tabletu prva);
+           kad je izabran ugovor (?premesti=id), umesto dodele je promena sobe -->
       <div class="col-xl-4 order-first order-xl-last">
+        <?php if ($premestanje !== null): ?>
+        <section class="panel assign-panel" id="dodela">
+          <h2 class="panel-title">Promeni sobu</h2>
+
+          <?php if (!empty($greskePremestanja)): ?>
+            <div class="alert app-alert alert-danger mb-3" role="alert">
+              <?php foreach ($greskePremestanja as $g): ?><div><?php echo htmlspecialchars($g); ?></div><?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+
+          <div class="assign-student d-flex align-items-center gap-3 mb-3">
+            <span class="avatar" aria-hidden="true"><?php echo htmlspecialchars(mb_substr($premestanje['ime'], 0, 1) . mb_substr($premestanje['prezime'], 0, 1)); ?></span>
+            <div class="min-w-0 flex-fill">
+              <p class="rent-name"><?php echo htmlspecialchars($premestanje['ime'] . ' ' . $premestanje['prezime']); ?></p>
+              <p class="rent-sub">
+                <?php echo htmlspecialchars($premestanje['broj_indeksa']); ?>
+                <span class="d-block">sada: <span class="room-chip"><?php echo htmlspecialchars($premestanje['paviljon'] . ' ' . $premestanje['soba']); ?></span> <?php echo htmlspecialchars($premestanje['dom']); ?></span>
+              </p>
+            </div>
+            <a href="admin_smestaj.php?deo=sobe" class="assign-change">Odustani</a>
+          </div>
+
+          <?php if (empty($slobodneSobe)): ?>
+            <p class="empty-text mb-0">Nema drugih soba sa slobodnim krevetom.</p>
+          <?php else: ?>
+            <form method="post" action="admin_smestaj.php?deo=sobe&amp;premesti=<?php echo (int)$premestanje['id']; ?>">
+              <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken); ?>" />
+              <input type="hidden" name="akcija" value="premesti" />
+              <input type="hidden" name="ugovor_id" value="<?php echo (int)$premestanje['id']; ?>" />
+
+              <label for="premestiSoba" class="form-label">Nova soba (slobodni kreveti)</label>
+              <select class="form-select app-input mb-3" id="premestiSoba" name="soba_id" required data-izbor-sobe>
+                <option value="">Izaberi sobu ili klikni sobu na planu</option>
+                <?php foreach ($slobodneSobe as $soba): ?>
+                  <option value="<?php echo (int)$soba['id']; ?>"<?php echo (int)$formaPremestanja['soba_id'] === (int)$soba['id'] ? ' selected' : ''; ?>>
+                    <?php echo htmlspecialchars($soba['dom'] . ' · ' . $soba['paviljon'] . ' ' . $soba['broj']); ?>
+                    – slobodno <?php echo $soba['broj_kreveta'] - $soba['zauzeto']; ?> od <?php echo $soba['broj_kreveta']; ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+              <button type="submit" class="btn btn-primary btn-app w-100"><?php echo ikonica('kvacica'); ?> Premesti u izabranu sobu</button>
+            </form>
+          <?php endif; ?>
+          <div class="note-box mt-3">
+            <?php echo ikonica('info'); ?>
+            <p>Ugovor ostaje isti: školska godina, mesečna cena, datumi i zaduženja se ne menjaju – menja se samo soba.</p>
+          </div>
+        </section>
+        <?php else: ?>
         <section class="panel assign-panel" id="dodela">
           <h2 class="panel-title">Dodeli sobu</h2>
-          <?php $korak2 = $izabraniStudent !== null && !$izabraniStudent['ima_ugovor']; ?>
+          <?php $korak2 = $izabraniStudent !== null && $izabraniStudent['ima_pravo'] && !$izabraniStudent['ima_ugovor']; ?>
           <ol class="assign-steps">
             <li class="<?php echo $korak2 ? 'is-done' : 'is-active'; ?>"<?php echo $korak2 ? '' : ' aria-current="step"'; ?>>
               <span class="step-no"><?php echo $korak2 ? ikonica('kvacica') : '1'; ?></span> Student
@@ -344,10 +428,13 @@ function skriveniFilter(array $polja): string
             </li>
           </ol>
 
-          <?php if (!empty($greskeDodele)): ?>
+          <?php // Greške promene sobe za ugovor koji u međuvremenu nije više aktivan prikazuju se ovde ?>
+          <?php if (!empty($greskeDodele) || !empty($greskePremestanja)): ?>
             <div class="alert app-alert alert-danger mb-3" role="alert">
-              <?php foreach ($greskeDodele as $g): ?><div><?php echo htmlspecialchars($g); ?></div><?php endforeach; ?>
+              <?php foreach (array_merge($greskeDodele, $greskePremestanja) as $g): ?><div><?php echo htmlspecialchars($g); ?></div><?php endforeach; ?>
             </div>
+          <?php elseif ($bezPrava !== ''): ?>
+            <div class="alert app-alert alert-danger mb-3" role="alert"><?php echo htmlspecialchars($bezPrava); ?></div>
           <?php endif; ?>
 
           <?php if ($korak2): ?>
@@ -369,7 +456,7 @@ function skriveniFilter(array $polja): string
                 <input type="hidden" name="student_id" value="<?php echo (int)$izabraniStudent['id']; ?>" />
 
                 <label for="dodelaSoba" class="form-label">Soba (slobodni kreveti)</label>
-                <select class="form-select app-input mb-3" id="dodelaSoba" name="soba_id" required>
+                <select class="form-select app-input mb-3" id="dodelaSoba" name="soba_id" required data-izbor-sobe>
                   <option value="">Izaberi sobu ili klikni sobu na planu</option>
                   <?php foreach ($slobodneSobe as $soba): ?>
                     <option value="<?php echo (int)$soba['id']; ?>"<?php echo (int)$formaDodele['soba_id'] === (int)$soba['id'] ? ' selected' : ''; ?>>
@@ -405,7 +492,7 @@ function skriveniFilter(array $polja): string
               </form>
               <div class="note-box mt-3">
                 <?php echo ikonica('info'); ?>
-                <p>Zaduženje za stanarinu se pravi dugmetom „Napravi zaduženja“ na delu Zaduženja. Student iz Kragujevca sa ugovorom može da kupuje sva tri obroka.</p>
+                <p>Zaduženje za stanarinu se pravi dugmetom „Napravi zaduženja“ na delu Zaduženja.</p>
               </div>
             <?php endif; ?>
           <?php else: ?>
@@ -415,9 +502,9 @@ function skriveniFilter(array $polja): string
               <input type="search" class="form-control app-input" name="trazi" value="<?php echo htmlspecialchars($trazi); ?>"
                      maxlength="100" placeholder="Ime, indeks ili kartica" aria-label="Pretraga studenata bez ugovora" />
             </form>
-            <p class="assign-caption">Bez aktivnog ugovora<?php echo $trazi !== '' ? ' · „' . htmlspecialchars($trazi) . '“' : ''; ?></p>
+            <p class="assign-caption">Bez sobe · budžet, van Kragujevca<?php echo $trazi !== '' ? ' · „' . htmlspecialchars($trazi) . '“' : ''; ?></p>
             <?php if (empty($bezUgovora)): ?>
-              <p class="empty-text mb-0">Nema studenata bez ugovora za ovu pretragu.</p>
+              <p class="empty-text mb-0">Nema studenata na budžetu van Kragujevca bez ugovora<?php echo $trazi !== '' ? ' za ovu pretragu' : ''; ?>.</p>
             <?php else: ?>
               <ul class="assign-list">
                 <?php foreach ($bezUgovora as $s): ?>
@@ -425,10 +512,7 @@ function skriveniFilter(array $polja): string
                     <span class="avatar avatar-sm" aria-hidden="true"><?php echo htmlspecialchars(mb_substr($s['ime'], 0, 1) . mb_substr($s['prezime'], 0, 1)); ?></span>
                     <div class="min-w-0 flex-fill">
                       <p class="rent-name"><?php echo htmlspecialchars($s['ime'] . ' ' . $s['prezime']); ?></p>
-                      <p class="rent-sub">
-                        <?php echo htmlspecialchars($s['broj_indeksa']); ?>
-                        <?php if ($s['prebivaliste'] === 'kragujevac'): ?><span class="tag tag-gray ms-1">Kragujevac</span><?php endif; ?>
-                      </p>
+                      <p class="rent-sub"><?php echo htmlspecialchars($s['broj_indeksa']); ?></p>
                     </div>
                     <a href="<?php echo htmlspecialchars(adminSobeUrl(['student' => (int)$s['id']])); ?>#dodela" class="assign-pick"
                        aria-label="Izaberi: <?php echo htmlspecialchars($s['ime'] . ' ' . $s['prezime']); ?>">Izaberi <?php echo ikonica('desno'); ?></a>
@@ -441,6 +525,7 @@ function skriveniFilter(array $polja): string
             <?php endif; ?>
           <?php endif; ?>
         </section>
+        <?php endif; ?>
       </div>
     </div>
     <?php endif; ?>

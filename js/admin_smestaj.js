@@ -1,6 +1,7 @@
-// Sobe i ugovori: klik na slobodnu sobu je bira u formi za dodelu (lista "Soba" ostaje glavni izbor i radi i bez JavaScript-a)
+// Sobe i ugovori: klik na slobodnu sobu je bira u formi za dodelu ili promenu sobe
+// (lista "Soba" sa data-izbor-sobe ostaje glavni izbor i radi i bez JavaScript-a)
 (function () {
-  const izbor = document.getElementById('dodelaSoba');
+  const izbor = document.querySelector('[data-izbor-sobe]');
   const plocice = document.querySelectorAll('[data-izaberi-sobu]');
   if (!izbor || plocice.length === 0) {
     return;

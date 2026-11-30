@@ -184,30 +184,69 @@
   font-weight: 700;
 }
 
-.rooms-group span {
-  color: var(--muted);
-  font-weight: 500;
+/* Paviljoni jedan pored drugog kao kolone tabele; u koloni sobe idu jedna ispod druge */
+.pavilions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  align-items: start;
 }
 
-.rooms-grid {
+.pavilion {
+  min-width: 0;
+  border: 1px solid #e6e9f0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.pavilion-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 10px 12px;
+  background: #f3f5f8;
+  border-bottom: 1px solid #e6e9f0;
+}
+
+.pavilion-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pavilion-free {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.pavilion-rooms {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: 10px;
+  gap: 6px;
   margin: 0;
-  padding: 0;
+  padding: 8px;
   list-style: none;
 }
 
-/* Pločica sobe: broj gore, kreveti dole; boja pozadine i ivice = popunjenost (tekst ostaje taman) */
+.pavilion-divider {
+  margin-top: 4px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+/* Red sobe: broj, kreveti, stanje; boja pozadine i ivice = popunjenost (tekst ostaje taman) */
 .room-tile {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1.5px solid #e2e5ec;
-  border-radius: 12px;
+  border-radius: 10px;
   background: #fff;
   color: var(--text);
   font: inherit;
@@ -215,9 +254,17 @@
 }
 
 .room-no {
+  min-width: 34px;
   font-size: 15px;
   font-weight: 700;
   line-height: 1;
+}
+
+.room-state {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .room-beds {
@@ -250,7 +297,8 @@
   background: #effaf3;
 }
 
-.room-tile.is-free .room-beds { color: #1f7d45; }
+.room-tile.is-free .room-beds,
+.room-tile.is-free .room-state { color: #1f7d45; }
 
 /* Delimično zauzeta je najčešća, pa je mirnija: bela pozadina, boja samo na krevetima */
 .room-tile.is-partial,
@@ -259,7 +307,8 @@
   background: #fff;
 }
 
-.room-tile.is-partial .room-beds { color: #b8550d; }
+.room-tile.is-partial .room-beds,
+.room-tile.is-partial .room-state { color: #b05010; }
 
 .room-tile.is-full,
 .room-dot.is-full {
@@ -268,7 +317,17 @@
 }
 
 .room-tile.is-full .room-beds { color: #8b93a5; }
-.room-tile.is-full .room-no { color: #626a7c; }
+.room-tile.is-full .room-no,
+.room-tile.is-full .room-state { color: #5b6475; }
+
+/* Soba u kojoj student sada živi (kod promene sobe) */
+.room-tile.is-current {
+  border-style: dashed;
+  border-color: var(--blue);
+  background: #f1f6fd;
+}
+
+.room-tile.is-current .room-state { color: var(--blue-dark); }
 
 /* Kad je student izabran, slobodne sobe su dugmad za izbor */
 .room-tile.is-pickable {
@@ -292,8 +351,9 @@
   box-shadow: 0 0 0 2px var(--blue);
 }
 
-.room-tile.is-pickable[aria-pressed="true"] .room-beds {
-  color: var(--blue);
+.room-tile.is-pickable[aria-pressed="true"] .room-beds,
+.room-tile.is-pickable[aria-pressed="true"] .room-state {
+  color: var(--blue-dark);
 }
 
 /* Aktivni ugovori */
@@ -326,6 +386,38 @@
 
 .contract-row:last-child {
   border-bottom: 0;
+}
+
+.contract-row.is-moving {
+  border-radius: 10px;
+  background: #f1f6fd;
+}
+
+/* Promeni sobu i Raskini jedno ispod drugog (na telefonu jedno pored drugog) */
+.contract-action {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.contract-action .btn-pay {
+  justify-content: center;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.btn-pay-move {
+  background: #fff;
+  border-color: #c9d8f2;
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.btn-pay-move:hover,
+.btn-pay-move.active {
+  border-color: var(--blue);
+  background: #e6eefb;
+  color: var(--blue-dark);
 }
 
 .contract-room,
@@ -533,11 +625,25 @@
   .contract-room    { grid-area: room; }
   .contract-period  { grid-area: period; }
   .contract-price   { grid-area: price; }
-  .contract-action  { grid-area: action; margin-top: 6px; }
+  .contract-action  { grid-area: action; flex-direction: row; margin-top: 6px; }
+  .contract-action > * { flex: 1; }
 
   .month-name {
     min-width: 0;
     flex: 1;
+  }
+
+  /* Telefon: dva paviljona i dalje jedan pored drugog – stanje sobe pokazuju boja i kreveti */
+  .pavilions {
+    gap: 8px;
+  }
+
+  .pavilion-rooms {
+    padding: 6px;
+  }
+
+  .room-state {
+    display: none;
   }
 
   .month-switch {

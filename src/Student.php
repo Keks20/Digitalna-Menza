@@ -88,6 +88,15 @@ class Student
         return $this->prebivaliste === 'kragujevac' && !$this->u_domu;
     }
 
+    /**
+     * Sobu u studentskom domu dobija samo student na budžetu koji ne živi u Kragujevcu
+     * (isti uslov je u upitima SmestajRepository: studentiBezUgovora, brojBezUgovora, dodeliSobu).
+     */
+    public static function imaPravoNaDom(string $finansiranje, string $prebivaliste): bool
+    {
+        return $finansiranje === 'budzet' && $prebivaliste === 'van_kragujevca';
+    }
+
     /** Da li ovaj student sme da kupi obrok te vrste (id iz tipovi_obroka) */
     public function smeDaKupi(int $tipObrokaId): bool
     {
