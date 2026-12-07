@@ -27,7 +27,9 @@
  * Raskid ugovora – POST: akcija=raskini, ugovor_id, csrf_token (potvrda pre slanja preko data-potvrda).
  * aktivan = 0, važi do = danas; neplaćena zaduženja za tekući i ranije mesece ostaju (student ih duguje),
  * neplaćena za buduće mesece se brišu (SmestajRepository::raskiniUgovor).
- * Dodela, premeštaj i raskid se upisuju u dnevnik akcija (akcija 'smestaj').
+ * Dodela, premeštaj, raskid i pravljenje zaduženja se upisuju u dnevnik akcija ('smestaj', 'zaduzenja') – uspešni u istoj
+ * transakciji sa promenom, a odbijeni (istekao CSRF token, greške forme, puna soba, student bez prava, nepostojeći ugovor...)
+ * sa ishodom 'odbijeno' i razlogom.
  *
  * Prikaz dobija:
  *   $admin            Admin
@@ -188,8 +190,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'dodel
     $vaziDo = datumIzForme($formaDodele['vazi_do']);
     $sobeIds = array_map('intval', array_column($smestajRepo->sobe(), 'id'));
 
-    if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+    $tokenIspravan = $adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '');
+    if (!$tokenIspravan) {
         $greskeDodele[] = 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.';
+        $dnevnik->odbijenToken($admin, 'smestaj', 'dodeli');
     } else {
         if ($studentDodele === null) {
             $greskeDodele[] = 'Izaberi studenta iz pretrage.';
@@ -227,10 +231,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'dodel
                 'mesecna_cena' => round((float)$cena, 2),
                 'vazi_od' => $vaziOd,
                 'vazi_do' => $vaziDo,
-            ]);
-            (new AdminDnevnikRepository())->upisi($admin, 'smestaj', 'Dodeljena soba ' . $rezultat['soba'] . ': '
-                . $rezultat['student'] . ', ' . $formaDodele['skolska_godina'] . ', ' . Format::novac(round((float)$cena, 2))
-                . ' mesečno, ' . Format::datum($vaziOd) . '–' . Format::datum($vaziDo) . '.');
+            ], $dnevnik->zapis($admin, 'smestaj', fn($r) => 'Dodeljena soba ' . $r['soba'] . ': '
+                . $r['student'] . ', ' . $formaDodele['skolska_godina'] . ', ' . Format::novac(round((float)$cena, 2))
+                . ' mesečno, ' . Format::datum($vaziOd) . '–' . Format::datum($vaziDo) . '.'));
             Poruka::postavi('success', 'Soba ' . $rezultat['soba'] . ' je dodeljena: ' . $rezultat['student'] . '. Zaduženje za stanarinu se pravi'
                 . ' dugmetom „Napravi zaduženja“ na delu Zaduženja.');
             header('Location: admin_smestaj.php?deo=sobe');
@@ -243,6 +246,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'dodel
             $greskeDodele[] = $e->getMessage();
         }
     }
+
+    // Svaka odbijena dodela (osim isteklog tokena, upisanog gore) ide u dnevnik sa razlozima
+    if (!empty($greskeDodele) && $tokenIspravan) {
+        $dnevnik->odbijeno($admin, 'smestaj', 'Odbijena dodela sobe'
+            . ($studentDodele ? ' (' . $studentDodele['ime'] . ' ' . $studentDodele['prezime'] . ')' : '') . ': ' . implode(' ', $greskeDodele));
+    }
 }
 
 // ---------- Premeštaj u drugu sobu (isti ugovor) ----------
@@ -251,15 +260,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'preme
     $formaPremestanja['soba_id'] = (int)($_POST['soba_id'] ?? 0);
     $sobeIds = array_map('intval', array_column($smestajRepo->sobe(), 'id'));
 
-    if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+    $tokenIspravan = $adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '');
+    if (!$tokenIspravan) {
         $greskePremestanja[] = 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.';
+        $dnevnik->odbijenToken($admin, 'smestaj', 'premesti');
     } elseif (!in_array($formaPremestanja['soba_id'], $sobeIds, true)) {
         $greskePremestanja[] = 'Izaberi novu sobu sa spiska.';
     } else {
         try {
-            $rezultat = $smestajRepo->premestiUSobu($premestiUgovorId, $formaPremestanja['soba_id']);
-            (new AdminDnevnikRepository())->upisi($admin, 'smestaj', 'Promenjena soba: ' . $rezultat['student'] . ', '
-                . $rezultat['stara'] . ' → ' . $rezultat['nova'] . ' (isti ugovor).');
+            $rezultat = $smestajRepo->premestiUSobu($premestiUgovorId, $formaPremestanja['soba_id'],
+                $dnevnik->zapis($admin, 'smestaj', fn($r) => 'Promenjena soba: ' . $r['student'] . ', '
+                    . $r['stara'] . ' → ' . $r['nova'] . ' (isti ugovor).'));
             Poruka::postavi('success', 'Soba je promenjena: ' . $rezultat['student'] . ', ' . $rezultat['stara'] . ' → '
                 . $rezultat['nova'] . '. Ugovor, cena i zaduženja ostaju isti.');
             header('Location: admin_smestaj.php?deo=sobe');
@@ -272,25 +283,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'preme
             $greskePremestanja[] = $e->getMessage();
         }
     }
+
+    if (!empty($greskePremestanja) && $tokenIspravan) {
+        $dnevnik->odbijeno($admin, 'smestaj', 'Odbijena promena sobe (ugovor #' . $premestiUgovorId . '): ' . implode(' ', $greskePremestanja));
+    }
 }
 
 // ---------- Raskid ugovora ----------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'raskini') {
     if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        $dnevnik->odbijenToken($admin, 'smestaj', 'raskini');
         Poruka::postavi('danger', 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.');
     } else {
+        $ugovorZaRaskid = (int)($_POST['ugovor_id'] ?? 0);
+        $opisObrisanih = fn($r) => $r['obrisano'] > 0
+            ? '; obrisano ' . $r['obrisano'] . ' ' . Format::mnozina($r['obrisano'], 'neplaćeno zaduženje', 'neplaćena zaduženja', 'neplaćenih zaduženja') . ' za buduće mesece'
+            : '';
         try {
-            $rezultat = $smestajRepo->raskiniUgovor((int)($_POST['ugovor_id'] ?? 0));
-            $obrisano = $rezultat['obrisano'] > 0
-                ? '; obrisano ' . $rezultat['obrisano'] . ' ' . Format::mnozina($rezultat['obrisano'], 'neplaćeno zaduženje', 'neplaćena zaduženja', 'neplaćenih zaduženja') . ' za buduće mesece'
-                : '';
-            (new AdminDnevnikRepository())->upisi($admin, 'smestaj', 'Raskinut ugovor: ' . $rezultat['student'] . ', '
-                . $rezultat['soba'] . ', važi do ' . Format::datum(date('Y-m-d')) . $obrisano . '.');
+            $rezultat = $smestajRepo->raskiniUgovor($ugovorZaRaskid, $dnevnik->zapis($admin, 'smestaj',
+                fn($r) => 'Raskinut ugovor: ' . $r['student'] . ', ' . $r['soba'] . ', važi do ' . Format::datum(date('Y-m-d')) . $opisObrisanih($r) . '.'));
+            $obrisano = $opisObrisanih($rezultat);
             Poruka::postavi('success', 'Ugovor za ' . $rezultat['student'] . ' (' . $rezultat['soba'] . ') je raskinut i važi do danas'
                 . $obrisano . '. Neplaćena stanarina za ovaj i ranije mesece ostaje dug.');
         } catch (mysqli_sql_exception $e) {
+            $dnevnik->odbijeno($admin, 'smestaj', 'Odbijen raskid ugovora #' . $ugovorZaRaskid . ': greška baze.');
             Poruka::postavi('danger', 'Raskid trenutno nije uspeo. Pokušaj ponovo.');
         } catch (RuntimeException $e) {
+            $dnevnik->odbijeno($admin, 'smestaj', 'Odbijen raskid ugovora #' . $ugovorZaRaskid . ': ' . $e->getMessage());
             Poruka::postavi('danger', $e->getMessage());
         }
     }
@@ -301,16 +320,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'raski
 // ---------- Nova zaduženja ----------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'napravi_zaduzenja') {
     if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        $dnevnik->odbijenToken($admin, 'zaduzenja', 'napravi_zaduzenja');
         Poruka::postavi('danger', 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.');
     } elseif ($mesec !== $tekuci && $mesec !== $sledeci) {
+        $dnevnik->odbijeno($admin, 'zaduzenja', 'Odbijeno pravljenje zaduženja za ' . Format::mesecGodina($mesec)
+            . ': dozvoljeni su samo tekući i sledeći mesec.');
         Poruka::postavi('danger', 'Zaduženja mogu da se naprave samo za tekući i sledeći mesec.');
     } else {
-        $broj = $smestajRepo->napraviZaduzenja($mesec);
-        // U dnevnik akcija ide samo kad je nešto zaista napravljeno
-        if ($broj > 0) {
-            (new AdminDnevnikRepository())->upisi($admin, 'zaduzenja', 'Napravljeno ' . $broj . ' '
-                . Format::mnozina($broj, 'zaduženje', 'zaduženja', 'zaduženja') . ' stanarine za ' . Format::mesecGodina($mesec) . '.');
-        }
+        // Nova zaduženja i zapis u dnevniku u jednoj transakciji (bez novih zaduženja zapis je „nijedno novo“)
+        $broj = $dnevnik->uTransakciji($admin, 'zaduzenja', fn() => $smestajRepo->napraviZaduzenja($mesec),
+            fn($n) => $n > 0
+                ? 'Napravljeno ' . $n . ' ' . Format::mnozina($n, 'zaduženje', 'zaduženja', 'zaduženja') . ' stanarine za ' . Format::mesecGodina($mesec) . '.'
+                : 'Pravljenje zaduženja za ' . Format::mesecGodina($mesec) . ': nijedno novo (svi aktivni ugovori ga već imaju).');
         Poruka::postavi('success', $broj > 0
             ? 'Napravljeno je ' . $broj . ' ' . Format::mnozina($broj, 'zaduženje', 'zaduženja', 'zaduženja') . ' za ' . Format::mesecGodina($mesec) . '.'
             : 'Svi aktivni ugovori već imaju zaduženje za ' . Format::mesecGodina($mesec) . '.');

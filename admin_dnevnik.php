@@ -7,19 +7,21 @@
  *         admin_dnevnik.php?akcija=kartica&q=Marko   – filter po vrsti akcije i pretraga
  *         admin_dnevnik.php?...&strana=2             – sledećih 30
  *
- *   akcija  – '' (sve) | prijava | kartica | kategorija | cene | jelovnik | obavestenje | zaduzenja
+ *   akcija  – '' (sve) | odbijeno (svi odbijeni pokušaji) | prijava | odjava | pristup | kartica | kategorija | cene | jelovnik
+ *             | obavestenje | zaduzenja | smestaj | izvoz | kasa
  *   q       – deo opisa ili imena zaposlenog
  *
  * Stranica samo prikazuje: zapisi se ne menjaju i ne brišu. Upisuju ih stranice na kojima se akcija dešava
- * (admin_login.php, admin_studenti.php, admin_jelovnik.php, admin_uplate.php, admin_smestaj.php)
- * preko AdminDnevnikRepository::upisi().
+ * (admin_login.php, admin_logout.php, includes/provera_admina.php, admin_studenti.php, admin_jelovnik.php, admin_uplate.php,
+ * admin_smestaj.php, kasir_bonovi.php) preko AdminDnevnikRepository – uspešne promene i odbijeni pokušaji (ishod 'odbijeno').
+ * Baza ne dozvoljava izmenu ni brisanje zapisa (okidači u db/schema.sql).
  *
  * Prikaz dobija:
  *   $admin          Admin        prijavljeni administrator
  *   $zapisi         array        zapisi na ovoj strani: [['id', 'admin_ime', 'akcija', 'naziv_akcije' (npr. "Kartica"),
- *                                'opis', 'ip', 'vreme'], ...]
+ *                                'ishod' ('uspeh' | 'odbijeno'), 'odbijeno' (bool), 'opis', 'ip', 'vreme'], ...]
  *   $filterAkcija   string       '' ili ključ iz $FILTERI
- *   $FILTERI        array        ['' => 'Sve', 'prijava' => 'Prijava', 'kartica' => 'Kartica', ...] za dugmad filtera
+ *   $FILTERI        array        ['' => 'Sve', 'odbijeno' => 'Odbijeno', 'prijava' => 'Prijava osoblja', ...] za dugmad filtera
  *   $q              string       tekst iz polja za pretragu
  *   $ukupno         int          koliko zapisa odgovara filteru
  *   $strana         int          trenutna strana (od 1)
@@ -35,7 +37,8 @@ require_once __DIR__ . '/src/Format.php';
 const PO_STRANI = 30;
 const MAKS_PRETRAGA = 100;
 
-$FILTERI = ['' => 'Sve'] + AdminDnevnikRepository::AKCIJE;
+// „Odbijeno“ nije vrsta akcije nego ishod: prikazuje sve odbijene pokušaje, bez obzira na vrstu
+$FILTERI = ['' => 'Sve', AdminDnevnikRepository::ODBIJENO => 'Odbijeno'] + AdminDnevnikRepository::AKCIJE;
 
 $filterAkcija = (string)($_GET['akcija'] ?? '');
 if (!isset($FILTERI[$filterAkcija])) {
@@ -54,7 +57,9 @@ function adminDnevnikUrl(array $izmene = []): string
 }
 
 $dnevnikRepo = new AdminDnevnikRepository();
-$uslovi = ['akcija' => $filterAkcija, 'pretraga' => $q];
+$uslovi = $filterAkcija === AdminDnevnikRepository::ODBIJENO
+    ? ['ishod' => AdminDnevnikRepository::ODBIJENO, 'pretraga' => $q]
+    : ['akcija' => $filterAkcija, 'pretraga' => $q];
 
 $ukupno = $dnevnikRepo->broj($uslovi);
 $poStrani = PO_STRANI;
@@ -64,6 +69,7 @@ $strana = min($strana, $brojStrana);
 $zapisi = $dnevnikRepo->list($uslovi + ['limit' => $poStrani, 'offset' => ($strana - 1) * $poStrani]);
 foreach ($zapisi as &$zapis) {
     $zapis['naziv_akcije'] = AdminDnevnikRepository::AKCIJE[$zapis['akcija']] ?? $zapis['akcija'];
+    $zapis['odbijeno'] = $zapis['ishod'] === AdminDnevnikRepository::ODBIJENO;
 }
 unset($zapis);
 

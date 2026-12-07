@@ -10,7 +10,7 @@ Tehnologije: PHP 8 (OOP), MySQL/MariaDB (mysqli, prepared statements), Bootstrap
 
 - Dizajn (svi ekrani, računar i telefon): https://www.figma.com/design/j4a3f4dpUNIzJ9wZkviu2d/Digitalna-menza
 - Klikabilni prototip: https://www.figma.com/proto/j4a3f4dpUNIzJ9wZkviu2d/Digitalna-menza?node-id=2-2&p=f&viewport=75%2C118%2C0.11&t=SGA1uBfy2lWihKBK-1&scaling=min-zoom&content-scaling=fixed&starting-point-node-id=2%3A2&show-proto-sidebar=1&page-id=0%3A1 
-- Početne tačke prototipa: **Računar**, **Telefon**, **Administracija**, **Kasir**
+- 68 ekrana (računar i telefon), prototip povezan; početne tačke prototipa: **Student**, **Zaposleni** i **Kasir**, za računar i telefon
 - Slike ekrana (PNG) su u `docs/dizajn/`
 
 ## Pokretanje
@@ -23,6 +23,11 @@ Tehnologije: PHP 8 (OOP), MySQL/MariaDB (mysqli, prepared statements), Bootstrap
    2. `db/seed.sql` – test podaci i podešavanja (cena za samofinansirajuće = budžetska × 3),
    3. `db/kviz.sql` – 40 pitanja za kviz.
 4. Otvori `http://localhost/menza/` (studenti) ili `http://localhost/menza/admin_login.php` (admin i kasir).
+
+> **Posle preuzimanja nove verzije ponovo uvezi bazu** (sva tri fajla, istim redom): od grane `zavrsetak`
+> tabela `smestaj_zaduzenja` ima kolonu `soba_id` (svako zaduženje pamti sobu u kojoj je student bio kad je zaduženje
+> napravljeno, pa posle promene sobe stara zaduženja i potvrde pokazuju staru sobu). Stara baza bez te kolone ne radi. Takođe, tabela `admin_dnevnik` ima kolonu `ishod` (`uspeh` / `odbijeno`) i okidače koji
+> zabranjuju izmenu i brisanje zapisa – i to dolazi samo ponovnim uvozom `schema.sql`.
 
 > Ako MySQL nije `root` bez lozinke (podrazumevano u XAMPP-u), kopiraj `config.sample.php` u `config.local.php`
 > i u njemu promeni `db_user` / `db_pass` (i `db_host` ako treba). `config.local.php` ne ide na GitHub.
@@ -90,11 +95,13 @@ za tekući i prethodni mesec). Pred odbranu je dovoljno ponovo uvesti `schema.sq
 | Obaveštenja | admin → student | admin na **Uplate i obaveštenja** objavi poruku | studentu broj u zvoncetu |
 | Lična obaveštenja | Marko | otvori zvonce | „Stanarina kasni“ (probni podaci); posle IPS uplate „IPS uplata je stigla“, kad ostanu 1–2 obroka iste vrste „Ostala su ti još 2 ručka“ |
 | Jelovnik | admin | **Jelovnik i cene** → jela → Nacrt / Objavi, Kopiraj od juče | student vidi samo objavljen jelovnik; promene u **Dnevniku** |
-| Studenti | admin | **Studenti** → pretraga, kategorija, blokiranje | promena u **Dnevniku**; blokiran student odjavljen na sledećem kliku |
+| Studenti | admin | **Studenti** → pretraga, kategorija, blokiranje | promena u **Dnevniku**; blokiran student odjavljen na sledećem kliku; studentu sa ugovorom u domu (npr. Marko) kategorija se ne može promeniti u samofinansiranje ni Kragujevac – poruka „Prvo raskinite ugovor…“ i zapis „Odbijeno“ u **Dnevniku** |
 | Filteri i izvoz studenata | admin | **Studenti** → Finansiranje / Prebivalište / U domu (rade zajedno sa pretragom i stranama) → „Izvezi CSV“ | preuzima se `studenti_GGGG-MM-DD.csv` sa celim filtriranim spiskom (sve strane), otvara se u Excelu u kolonama; upis u **Dnevniku** |
 | Smeštaj (admin) | admin | **Smeštaj** → Zaduženja → napravi zaduženja za mesec | novi redovi za sve aktivne ugovore (raskinuti se preskaču) |
-| Dodela sobe | admin → `0012 3456 3027` | **Smeštaj** → **Sobe i ugovori** → pretraga „3027“ → Izaberi → soba sa slobodnim krevetom (iz liste ili klikom na sobu u planu), godina, cena, važi od/do → Dodeli sobu | soba u spisku dobija zauzet krevet, ugovor u „Aktivni ugovori“, upis u **Dnevniku**; student na **Smeštaju** vidi ugovor, na **Kupovini** sva tri obroka (pre toga samo ručak); „Napravi zaduženja“ pravi stanarinu i za njega, u zvoncetu „Stanarina kasni“ ako je rok prošao; popunjena soba, drugi ugovor istom studentu, od > do, cena 0 se odbijaju |
-| Raskid ugovora | admin → `0012 3456 3027` | **Sobe i ugovori** → „Raskini“ kod ugovora → potvrdi | ugovor važi do danas; neplaćena stanarina za ovaj i ranije mesece ostaje (student je vidi i plaća na **Smeštaju**, ostaje i u zvoncetu), neplaćena za buduće mesece se briše; student iz Kragujevca opet kupuje samo ručak; upis u **Dnevniku** |
+| Dodela sobe | admin → `0012 3456 1688` (Lazar Pešić, budžet, van Kragujevca, bez sobe) | **Smeštaj** → **Sobe i ugovori** → pretraga „1688“ → Izaberi → soba sa slobodnim krevetom (iz liste ili klikom na sobu u planu), godina, cena, važi od/do → Dodeli sobu | soba u spisku dobija zauzet krevet, ugovor u „Aktivni ugovori“, upis u **Dnevniku**; student na **Smeštaju** vidi ugovor; „Napravi zaduženja“ pravi stanarinu i za njega, u zvoncetu „Stanarina kasni“ ako je rok prošao; sobu dobija samo student na budžetu koji ne živi u Kragujevcu (`0012 3456 3027` – Kragujevac – se odbija); popunjena soba, drugi ugovor istom studentu, od > do, cena 0 se odbijaju i upisuju u **Dnevnik** kao „Odbijeno“ |
+| Promena sobe | admin | **Sobe i ugovori** → „Promeni sobu“ kod ugovora → izaberi slobodnu sobu | isti ugovor (godina, cena, zaduženja); stara zaduženja i potvrde i dalje pokazuju staru sobu, nova zaduženja novu; upis „Promenjena soba: … → …“ u **Dnevniku** |
+| Raskid ugovora | admin → `0012 3456 1688` (posle dodele) | **Sobe i ugovori** → „Raskini“ kod ugovora → potvrdi | ugovor važi do danas; neplaćena stanarina za ovaj i ranije mesece ostaje (student je vidi i plaća na **Smeštaju**, ostaje i u zvoncetu), neplaćena za buduće mesece se briše; posle raskida kategorija studenta može da se menja; upis u **Dnevniku** |
+| Dnevnik | admin | **Dnevnik** → filter „Odbijeno“ (npr. posle pogrešne lozinke na prijavi zaposlenih ili kad kasir otvori `admin_jelovnik.php`) | svaka promena i svaki odbijen pokušaj zaposlenih, odbijeni sa crvenom oznakom „Odbijeno“ i razlogom; zapisi se ne mogu menjati ni brisati |
 | Kviz | bilo ko | iz menija, ili adresa `kviz.php` bez prijave | 10 pitanja, rezultat na listi najboljih; najviše 5 slanja u 10 minuta |
 
 Posle svega što dira novac, u phpMyAdmin (SQL) mora da vrati **0 redova**:
@@ -145,7 +152,8 @@ obavestenja_procitano.php  zvonce je otvoreno – obaveštenja postaju pročitan
 kasir_bonovi.php         provera QR bona i izdavanje obroka na kasi (kasir i admin)
 admin_smestaj.php        ko je platio stanarinu po mesecu (filter, pretraga) i pravljenje mesečnih zaduženja
 admin_studenti.php       studenti: pretraga, kategorija (finansiranje, prebivalište), blokiranje kartice
-admin_dnevnik.php        dnevnik akcija zaposlenih (prijava, kartica, kategorija, cene, jelovnik, obaveštenja, zaduženja)
+admin_dnevnik.php        dnevnik akcija zaposlenih: svaka promena i svaki odbijen pokušaj (prijava, odjava, pristup, kartica,
+                         kategorija, cene, jelovnik, obaveštenja, zaduženja, smeštaj, izvoz, kasa), filter „Odbijeno“
 kviz.php                 kviz o aplikaciji (10 od 40 pitanja, lista najboljih; radi i bez prijave)
 greska.php               strana za greške (403, 404, 500)
 views/                   IZGLED stranica (samo HTML i prikaz promenljivih, bez upita u bazu)

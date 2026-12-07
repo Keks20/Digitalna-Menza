@@ -106,6 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nazad = adminUplateUrl($filterStatus, $pretraga);
 
     if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        $dnevnikRepo->odbijenToken($admin, 'obavestenje', (string)$akcija);
         Poruka::postavi('danger', 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.');
         header('Location: ' . $nazad);
         exit;
@@ -114,10 +115,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($akcija === 'obrisi') {
         $zaBrisanje = $id > 0 ? $obavestenjeRepo->read($id) : null;
         if ($zaBrisanje) {
-            $obavestenjeRepo->delete($id);
-            $dnevnikRepo->upisi($admin, 'obavestenje', 'Obrisano obaveštenje „' . $zaBrisanje->naslov . '“.');
+            $dnevnikRepo->uTransakciji($admin, 'obavestenje', fn() => $obavestenjeRepo->delete($id),
+                fn() => 'Obrisano obaveštenje „' . mb_substr($zaBrisanje->naslov, 0, 100) . '“.');
             Poruka::postavi('success', 'Obaveštenje je obrisano.');
         } else {
+            $dnevnikRepo->odbijeno($admin, 'obavestenje', 'Odbijeno brisanje: obaveštenje #' . $id . ' ne postoji.');
             Poruka::postavi('danger', 'Obaveštenje ne postoji.');
         }
         header('Location: ' . $nazad);
@@ -169,19 +171,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'dom' => $forma['dom'],
                 'admin_id' => $adminId,
             ];
+            // Obaveštenje i zapis u dnevniku u jednoj transakciji
             if ($akcija === 'izmeni') {
-                $obavestenjeRepo->update($id, $podaci);
-                $dnevnikRepo->upisi($admin, 'obavestenje', 'Izmenjeno obaveštenje „' . $forma['naslov'] . '“.');
+                $dnevnikRepo->uTransakciji($admin, 'obavestenje', fn() => $obavestenjeRepo->update($id, $podaci),
+                    fn() => 'Izmenjeno obaveštenje #' . $id . ' „' . mb_substr($forma['naslov'], 0, 100) . '“.');
                 Poruka::postavi('success', 'Obaveštenje je izmenjeno.');
             } else {
-                $obavestenjeRepo->create($podaci);
-                $dnevnikRepo->upisi($admin, 'obavestenje', 'Objavljeno obaveštenje „' . $forma['naslov'] . '“ ('
-                    . mb_strtolower($NAZIVI_GRUPA[$forma['ciljna_grupa']]) . ').');
+                $dnevnikRepo->uTransakciji($admin, 'obavestenje', fn() => $obavestenjeRepo->create($podaci),
+                    fn() => 'Objavljeno obaveštenje „' . mb_substr($forma['naslov'], 0, 100) . '“ ('
+                        . mb_strtolower($NAZIVI_GRUPA[$forma['ciljna_grupa']]) . ').');
                 Poruka::postavi('success', 'Obaveštenje je objavljeno – studenti ga vide na početnoj.');
             }
             header('Location: ' . $nazad);
             exit;
         }
+
+        $dnevnikRepo->odbijeno($admin, 'obavestenje', ($akcija === 'izmeni' ? 'Odbijena izmena obaveštenja #' . $id : 'Odbijena objava obaveštenja')
+            . ': ' . implode(' ', $greske));
+    } else {
+        $dnevnikRepo->odbijeno($admin, 'obavestenje', 'Odbijen zahtev na strani Uplate i obaveštenja: nepoznata akcija.');
+        header('Location: ' . $nazad);
+        exit;
     }
 }
 

@@ -222,7 +222,8 @@ $ukupnoKartica = array_sum($brojPoStatusu);
               <?php endforeach; ?>
             </select>
             <p class="pay-sub mt-2" id="kategorijaDom" hidden>
-              Student ima ugovor u studentskom domu, pa se računa kao da živi van Kragujevca dok ugovor važi.
+              Student ima aktivan ugovor u studentskom domu – kategorija ne može da se promeni dok ugovor važi
+              (prvo raskid ugovora na strani Smeštaj).
             </p>
 
             <div class="note-box mt-3">

@@ -180,10 +180,13 @@ CREATE TABLE smestaj_ugovori (
   CONSTRAINT fk_ugovori_soba FOREIGN KEY (soba_id) REFERENCES sobe(id)
 ) ENGINE=InnoDB;
 
--- Mesečna stanarina po ugovoru; rok je 20. u mesecu
+-- Mesečna stanarina po ugovoru; rok je 20. u mesecu.
+-- soba_id pamti sobu u trenutku pravljenja zaduženja: posle promene sobe (isti ugovor) stara zaduženja
+-- i dalje pokazuju staru sobu. Kad je NULL, prikazuje se trenutna soba iz ugovora.
 CREATE TABLE smestaj_zaduzenja (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   ugovor_id INT UNSIGNED NOT NULL,
+  soba_id INT UNSIGNED NULL COMMENT 'soba u trenutku pravljenja zaduženja',
   mesec DATE NOT NULL COMMENT 'prvi dan meseca',
   iznos DECIMAL(10,2) NOT NULL,
   rok_placanja DATE NOT NULL,
@@ -191,6 +194,7 @@ CREATE TABLE smestaj_zaduzenja (
   datum_placanja DATETIME NULL,
   transakcija_id INT UNSIGNED NULL,
   CONSTRAINT fk_zaduzenja_ugovor FOREIGN KEY (ugovor_id) REFERENCES smestaj_ugovori(id) ON DELETE CASCADE,
+  CONSTRAINT fk_zaduzenja_soba FOREIGN KEY (soba_id) REFERENCES sobe(id) ON DELETE SET NULL,
   CONSTRAINT fk_zaduzenja_transakcija FOREIGN KEY (transakcija_id) REFERENCES transakcije(id) ON DELETE SET NULL,
   UNIQUE KEY uq_zaduzenja_mesec (ugovor_id, mesec)
 ) ENGINE=InnoDB;
@@ -255,17 +259,27 @@ CREATE TABLE pokusaji_prijave (
   INDEX idx_pokusaji_ip (ip, vreme)
 ) ENGINE=InnoDB;
 
--- Dnevnik akcija zaposlenih: ko je, kada i šta uradio (prijava, kartica, kategorija, cene, jelovnik, obaveštenja, zaduženja).
+-- Dnevnik akcija zaposlenih: ko je, kada i šta uradio ili pokušao da uradi (prijava i odjava, kartica, kategorija, cene,
+-- jelovnik, obaveštenja, smeštaj, izvoz, kasa, pristup bez prava). ishod = 'odbijeno' za svaki odbijen pokušaj, razlog je u opisu.
+-- Kod neuspele prijave admin_id je NULL, a admin_ime je uneto korisničko ime (skraćeno). Lozinke i brojevi kartica se ne upisuju.
 -- admin_ime se pamti u redu, pa zapis ostaje čitljiv i kad se nalog zaposlenog obriše.
 CREATE TABLE admin_dnevnik (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   admin_id INT UNSIGNED NULL,
   admin_ime VARCHAR(100) NOT NULL,
   akcija VARCHAR(30) NOT NULL,
+  ishod ENUM('uspeh', 'odbijeno') NOT NULL DEFAULT 'uspeh',
   opis VARCHAR(255) NOT NULL,
   ip VARCHAR(45) NOT NULL,
   vreme DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_dnevnik_admin FOREIGN KEY (admin_id) REFERENCES admini(id) ON DELETE SET NULL,
   INDEX idx_dnevnik_vreme (vreme),
-  INDEX idx_dnevnik_akcija (akcija, vreme)
+  INDEX idx_dnevnik_akcija (akcija, vreme),
+  INDEX idx_dnevnik_ishod (ishod, vreme)
 ) ENGINE=InnoDB;
+
+-- Dnevnik je samo za čitanje: baza odbija svaku izmenu i brisanje zapisa (i van aplikacije).
+CREATE TRIGGER admin_dnevnik_bez_izmene BEFORE UPDATE ON admin_dnevnik FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Zapisi u dnevniku se ne menjaju.';
+CREATE TRIGGER admin_dnevnik_bez_brisanja BEFORE DELETE ON admin_dnevnik FOR EACH ROW
+  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Zapisi u dnevniku se ne brišu.';

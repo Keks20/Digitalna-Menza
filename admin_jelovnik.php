@@ -107,6 +107,42 @@ function adminJelovnikUrl(int $menzaId, string $dan): string
 }
 
 /** Prazna forma: BROJ_JELA praznih redova za svaki obrok */
+/**
+ * Opis izmena jelovnika jednog dana za dnevnik akcija, po obroku: dodata (+) i uklonjena (−) jela i promena oznake „Posno“.
+ * $stari = [tip_id => [StavkaJelovnika, ...]] (iz baze), $novi = [tip_id => [['jelo' => ..., 'posno' => bool], ...]].
+ * Primer: "Ručak: + Pasulj, − Gulaš, posno: Pasulj". Prazan string kad se jela nisu promenila.
+ */
+function opisIzmenaJelovnika(array $stari, array $novi, array $tipoviObroka): string
+{
+    $delovi = [];
+    foreach ($tipoviObroka as $tip) {
+        $pre = [];
+        foreach ($stari[$tip->id] ?? [] as $stavka) {
+            $pre[$stavka->jelo] = (bool)$stavka->posno;
+        }
+        $posle = [];
+        foreach ($novi[$tip->id] ?? [] as $jelo) {
+            $posle[$jelo['jelo']] = !empty($jelo['posno']);
+        }
+        $promene = [];
+        foreach (array_diff_key($posle, $pre) as $jelo => $posno) {
+            $promene[] = '+ ' . $jelo;
+        }
+        foreach (array_diff_key($pre, $posle) as $jelo => $posno) {
+            $promene[] = '− ' . $jelo;
+        }
+        foreach (array_intersect_key($posle, $pre) as $jelo => $posno) {
+            if ($posno !== $pre[$jelo]) {
+                $promene[] = ($posno ? 'posno: ' : 'nije posno: ') . $jelo;
+            }
+        }
+        if ($promene) {
+            $delovi[] = $tip->naziv . ': ' . implode(', ', $promene);
+        }
+    }
+    return implode('; ', $delovi);
+}
+
 function praznaForma(array $tipoviObroka): array
 {
     $forma = [];
@@ -139,6 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nazad = adminJelovnikUrl($izabranaMenzaId, $izabraniDan);
 
     if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        $dnevnik->odbijenToken($admin, $akcija === 'cene' ? 'cene' : 'jelovnik', (string)$akcija);
         Poruka::postavi('danger', 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.');
         header('Location: ' . $nazad);
         exit;
@@ -175,10 +212,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (empty($greske)) {
-            $jelovnikRepo->sacuvajDan($izabranaMenzaId, $izabraniDan, $zaCuvanje, $objavi);
             $ishod = $brojJela === 0 ? 'obrisan' : ($objavi ? 'objavljen' : 'sačuvan kao nacrt');
-            (new AdminDnevnikRepository())->upisi($admin, 'jelovnik', 'Jelovnik za ' . Format::datum($izabraniDan)
-                . ' (' . $izabranaMenza['naziv'] . ') ' . $ishod . ', ' . $brojJela . ' ' . Format::mnozina($brojJela, 'jelo', 'jela', 'jela') . '.');
+            $izmene = opisIzmenaJelovnika($jelovnikRepo->zaDanSvi($izabranaMenzaId, $izabraniDan), $zaCuvanje, $tipoviObroka);
+            $jelovnikRepo->sacuvajDan($izabranaMenzaId, $izabraniDan, $zaCuvanje, $objavi, $dnevnik->zapis($admin, 'jelovnik',
+                fn() => 'Jelovnik za ' . Format::datum($izabraniDan) . ' (' . $izabranaMenza['naziv'] . ') ' . $ishod . ', ' . $brojJela . ' '
+                    . Format::mnozina($brojJela, 'jelo', 'jela', 'jela') . ($izmene !== '' ? '; ' . $izmene : '; jela bez izmene') . '.'));
             if ($brojJela === 0) {
                 Poruka::postavi('success', 'Jelovnik za ' . Format::datum($izabraniDan) . ' je obrisan.');
             } elseif ($objavi) {
@@ -190,6 +228,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         // Ima grešaka: stranica se prikazuje sa poslatim vrednostima ($forma)
+        $dnevnik->odbijeno($admin, 'jelovnik', 'Odbijeno čuvanje jelovnika za ' . Format::datum($izabraniDan) . ' ('
+            . $izabranaMenza['naziv'] . '): ' . implode(' ', $greske));
     }
 
     // ---------- Kopiranje od prethodnog dana ----------
@@ -198,6 +238,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $jelovnikJuce = $jelovnikRepo->zaDanSvi($izabranaMenzaId, $juce);
 
         if (empty($jelovnikJuce)) {
+            $dnevnik->odbijeno($admin, 'jelovnik', 'Odbijeno kopiranje u ' . Format::datum($izabraniDan) . ' (' . $izabranaMenza['naziv']
+                . '): za ' . Format::datum($juce) . ' nema jelovnika.');
             Poruka::postavi('danger', 'Za ' . Format::datum($juce) . ' nema jelovnika koji bi se kopirao.');
         } else {
             $stavke = [];
@@ -206,9 +248,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stavke[$tipId][] = ['jelo' => $stavka->jelo, 'posno' => $stavka->posno];
                 }
             }
-            $jelovnikRepo->sacuvajDan($izabranaMenzaId, $izabraniDan, $stavke, false);
-            (new AdminDnevnikRepository())->upisi($admin, 'jelovnik', 'Jelovnik od ' . Format::datum($juce) . ' kopiran u '
-                . Format::datum($izabraniDan) . ' (' . $izabranaMenza['naziv'] . ') kao nacrt.');
+            $jelovnikRepo->sacuvajDan($izabranaMenzaId, $izabraniDan, $stavke, false, $dnevnik->zapis($admin, 'jelovnik',
+                fn() => 'Jelovnik od ' . Format::datum($juce) . ' kopiran u ' . Format::datum($izabraniDan) . ' (' . $izabranaMenza['naziv'] . ') kao nacrt.'));
             Poruka::postavi('success', 'Jela od ' . Format::datum($juce) . ' su kopirana kao nacrt – proveri ih pa objavi.');
         }
         header('Location: ' . $nazad);
@@ -263,15 +304,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (empty($greske)) {
-            $promene = Cenovnik::sacuvaj($nacin, (float)$faktor, $budzetske, $rucne);
-            // U dnevnik akcija ide jedan upis, samo kad je nešto zaista promenjeno
-            if ($promene !== '') {
-                (new AdminDnevnikRepository())->upisi($admin, 'cene', 'Cene obroka – ' . $promene . '.');
+            // Promene (staro → novo) se upisuju u dnevnik u istoj transakciji sa cenama
+            $promene = Cenovnik::sacuvaj($nacin, (float)$faktor, $budzetske, $rucne,
+                $dnevnik->zapis($admin, 'cene', fn($opis) => 'Cene obroka – ' . $opis . '.'));
+            if ($promene === '') {
+                $dnevnik->upisi($admin, 'cene', 'Cene obroka sačuvane bez promena.');
             }
             Poruka::postavi('success', 'Cene su sačuvane i važe od sada. Već kupljeni obroci zadržavaju staru cenu.');
             header('Location: ' . $nazad);
             exit;
         }
+        $dnevnik->odbijeno($admin, 'cene', 'Odbijena izmena cena: ' . implode(' ', $greske));
+    }
+
+    else {
+        $dnevnik->odbijeno($admin, 'jelovnik', 'Odbijen zahtev na strani Jelovnik i cene: nepoznata akcija.');
+        header('Location: ' . $nazad);
+        exit;
     }
 }
 

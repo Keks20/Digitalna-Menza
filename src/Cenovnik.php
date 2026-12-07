@@ -149,8 +149,9 @@ class Cenovnik
      *
      * Vraća opis promena za dnevnik akcija (prazan string kad se ništa nije promenilo), npr.
      * "Budžet: Ručak 120 → 130. Samofinansiranje: faktor 3 → ručno; Ručak 360 → 400".
+     * $zapis (nije obavezno) – upis u dnevnik akcija sa rezultatom, poziva se u istoj transakciji pre commit-a.
      */
-    public static function sacuvaj(string $nacin, float $faktor, array $budzetske, array $rucne): string
+    public static function sacuvaj(string $nacin, float $faktor, array $budzetske, array $rucne, ?callable $zapis = null): string
     {
         if (!isset(self::NACINI[$nacin])) {
             throw new InvalidArgumentException('Nepoznat način cene za samofinansirajuće.');
@@ -173,6 +174,10 @@ class Cenovnik
             $podesavanjaRepo->postavi('samofinansiranje_faktor', (string)round($noviFaktor, 1));
 
             $novi = self::ucitaj(true);
+            $opis = self::opisPromena($stari, $novi);
+            if ($zapis !== null && $opis !== '') {
+                $zapis($opis);
+            }
             $conn->commit();
         } catch (Throwable $e) {
             $conn->rollback();

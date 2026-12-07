@@ -85,15 +85,54 @@ class StudentRepository extends BaseRepository
         return $stmt->execute();
     }
 
-    /** Kategorija studenta (admin "Studenti"); vrednosti moraju biti iz Student::FINANSIRANJA i Student::PREBIVALISTA */
-    public function postaviKategoriju(int $id, string $finansiranje, string $prebivaliste): bool
+    /** Poruka kad se kategorija ne sme promeniti jer student ima aktivan ugovor o smeštaju */
+    public const PORUKA_UGOVOR_U_DOMU = 'Student ima aktivan ugovor o smeštaju. Prvo raskinite ugovor na strani Smeštaj, pa promenite kategoriju.';
+
+    /**
+     * Kategorija studenta (admin "Studenti"); vrednosti moraju biti iz Student::FINANSIRANJA i Student::PREBIVALISTA.
+     * Studentu sa aktivnim ugovorom o smeštaju kategorija ne sme da pređe u onu bez prava na dom
+     * (Student::imaPravoNaDom) – tada RuntimeException sa porukom za prikaz.
+     * Provera je nad zaključanim redom studenta, isto kao dodela sobe u SmestajRepository (prvo student, pa ugovor),
+     * pa ugovor ne može da nastane između provere i izmene.
+     * $zapis (nije obavezno) – upis u dnevnik akcija sa rezultatom, poziva se u istoj transakciji pre commit-a.
+     */
+    public function postaviKategoriju(int $id, string $finansiranje, string $prebivaliste, ?callable $zapis = null): bool
     {
         if (!isset(Student::FINANSIRANJA[$finansiranje]) || !isset(Student::PREBIVALISTA[$prebivaliste])) {
             throw new InvalidArgumentException('Nepoznata kategorija studenta.');
         }
-        $stmt = $this->conn->prepare('UPDATE studenti SET finansiranje = ?, prebivaliste = ? WHERE id = ?');
-        $stmt->bind_param('ssi', $finansiranje, $prebivaliste, $id);
-        return $stmt->execute();
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare('SELECT id FROM studenti WHERE id = ? FOR UPDATE');
+            $stmt->bind_param('i', $id);
+            $stmt->execute();
+            if (!$stmt->get_result()->fetch_assoc()) {
+                throw new RuntimeException('Student ne postoji.');
+            }
+
+            if (!Student::imaPravoNaDom($finansiranje, $prebivaliste)) {
+                $stmt = $this->conn->prepare('SELECT COUNT(*) AS broj FROM smestaj_ugovori WHERE student_id = ? AND aktivan = 1');
+                $stmt->bind_param('i', $id);
+                $stmt->execute();
+                if ((int)$stmt->get_result()->fetch_assoc()['broj'] > 0) {
+                    throw new RuntimeException(self::PORUKA_UGOVOR_U_DOMU);
+                }
+            }
+
+            $stmt = $this->conn->prepare('UPDATE studenti SET finansiranje = ?, prebivaliste = ? WHERE id = ?');
+            $stmt->bind_param('ssi', $finansiranje, $prebivaliste, $id);
+            $stmt->execute();
+
+            if ($zapis !== null) {
+                $zapis(null);
+            }
+            $this->conn->commit();
+            return true;
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
+        }
     }
 
     // =================================================================

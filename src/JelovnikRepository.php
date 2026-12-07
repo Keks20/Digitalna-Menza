@@ -101,8 +101,9 @@ class JelovnikRepository extends BaseRepository
      *
      * $stavke = [tip_obroka_id => [['jelo' => 'Pasulj', 'posno' => true], ...], ...]
      * $objavljen = true -> studenti ga vide; false -> nacrt ("U izmeni")
+     * $zapis (nije obavezno) – upis u dnevnik akcija sa rezultatom, poziva se u istoj transakciji pre commit-a.
      */
-    public function sacuvajDan(int $menzaId, string $datum, array $stavke, bool $objavljen): void
+    public function sacuvajDan(int $menzaId, string $datum, array $stavke, bool $objavljen, ?callable $zapis = null): void
     {
         $this->conn->begin_transaction();
         try {
@@ -125,6 +126,9 @@ class JelovnikRepository extends BaseRepository
                     $upis->execute();
                     $redosled++;
                 }
+            }
+            if ($zapis !== null) {
+                $zapis(null);
             }
             $this->conn->commit();
         } catch (mysqli_sql_exception $e) {

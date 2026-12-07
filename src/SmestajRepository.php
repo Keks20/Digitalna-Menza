@@ -21,13 +21,16 @@ class SmestajRepository extends BaseRepository
     }
 
     /**
-     * Admin unosi mesečno zaduženje; rok je 20. u mesecu.
+     * Admin unosi mesečno zaduženje; rok je 20. u mesecu. Zaduženje pamti trenutnu sobu iz ugovora.
      */
     public function create(array $data)
     {
         $rok = date('Y-m-20', strtotime($data['mesec']));
-        $stmt = $this->conn->prepare('INSERT INTO smestaj_zaduzenja (ugovor_id, mesec, iznos, rok_placanja) VALUES (?, ?, ?, ?)');
-        $stmt->bind_param('isds', $data['ugovor_id'], $data['mesec'], $data['iznos'], $rok);
+        $stmt = $this->conn->prepare(
+            'INSERT INTO smestaj_zaduzenja (ugovor_id, soba_id, mesec, iznos, rok_placanja)
+             SELECT id, soba_id, ?, ?, ? FROM smestaj_ugovori WHERE id = ?'
+        );
+        $stmt->bind_param('sdsi', $data['mesec'], $data['iznos'], $rok, $data['ugovor_id']);
         $stmt->execute();
         return $this->conn->insert_id;
     }
@@ -51,7 +54,7 @@ class SmestajRepository extends BaseRepository
             'SELECT z.*, s.dom, s.paviljon, s.broj AS soba
              FROM smestaj_zaduzenja z
              JOIN smestaj_ugovori u ON u.id = z.ugovor_id
-             JOIN sobe s ON s.id = u.soba_id
+             JOIN sobe s ON s.id = COALESCE(z.soba_id, u.soba_id)
              WHERE u.student_id = ?
              ORDER BY z.mesec DESC'
         );
@@ -72,7 +75,7 @@ class SmestajRepository extends BaseRepository
             'SELECT z.*, s.dom, s.paviljon, s.broj AS soba
              FROM smestaj_zaduzenja z
              JOIN smestaj_ugovori u ON u.id = z.ugovor_id
-             JOIN sobe s ON s.id = u.soba_id
+             JOIN sobe s ON s.id = COALESCE(z.soba_id, u.soba_id)
              WHERE u.student_id = ?
                AND (z.placeno = 0 OR (u.aktivan = 1 AND z.mesec = DATE_FORMAT(CURDATE(), \'%Y-%m-01\')))
              ORDER BY z.placeno ASC, z.mesec ASC
@@ -125,7 +128,7 @@ class SmestajRepository extends BaseRepository
             'SELECT z.*, s.dom, s.paviljon, s.broj AS soba
              FROM smestaj_zaduzenja z
              JOIN smestaj_ugovori u ON u.id = z.ugovor_id
-             JOIN sobe s ON s.id = u.soba_id
+             JOIN sobe s ON s.id = COALESCE(z.soba_id, u.soba_id)
              WHERE z.id = ? AND u.student_id = ?'
         );
         $stmt->bind_param('ii', $zaduzenjeId, $studentId);
@@ -149,7 +152,7 @@ class SmestajRepository extends BaseRepository
                        s.dom, s.paviljon, s.broj AS soba
                 FROM smestaj_zaduzenja z
                 JOIN smestaj_ugovori u ON u.id = z.ugovor_id
-                JOIN sobe s ON s.id = u.soba_id
+                JOIN sobe s ON s.id = COALESCE(z.soba_id, u.soba_id)
                 JOIN studenti st ON st.id = u.student_id
                 JOIN kartice k ON k.student_id = st.id
                 WHERE z.mesec = ?';
@@ -373,8 +376,9 @@ class SmestajRepository extends BaseRepository
      *
      * Vraća ['ugovor_id', 'student' => 'Ime Prezime (indeks)', 'soba' => 'Dom 1 · A 110'].
      * Baca RuntimeException sa porukom za administratora.
+     * $zapis (nije obavezno) – upis u dnevnik akcija sa rezultatom, poziva se u istoj transakciji pre commit-a.
      */
-    public function dodeliSobu(array $podaci): array
+    public function dodeliSobu(array $podaci, ?callable $zapis = null): array
     {
         $studentId = (int)$podaci['student_id'];
         $sobaId = (int)$podaci['soba_id'];
@@ -427,8 +431,12 @@ class SmestajRepository extends BaseRepository
             $stmt->execute();
             $ugovorId = $this->conn->insert_id;
 
+            $rezultat = ['ugovor_id' => $ugovorId, 'student' => $opisStudenta, 'soba' => $opisSobe];
+            if ($zapis !== null) {
+                $zapis($rezultat);
+            }
             $this->conn->commit();
-            return ['ugovor_id' => $ugovorId, 'student' => $opisStudenta, 'soba' => $opisSobe];
+            return $rezultat;
         } catch (Throwable $e) {
             $this->conn->rollback();
             throw $e;
@@ -437,14 +445,16 @@ class SmestajRepository extends BaseRepository
 
     /**
      * Premeštaj u drugu sobu: isti ugovor (školska godina, cena, datumi i zaduženja ostaju), menja se samo soba.
+     * Postojeća zaduženja i dalje pokazuju staru sobu (smestaj_zaduzenja.soba_id), a nova zaduženja dobijaju novu.
      *
      * U jednoj transakciji zaključava redom studenta, ugovor i novu sobu (kao dodeliSobu – prvo student, pa soba)
      * i tek onda proverava: ugovor je aktivan, nova soba nije ista kao stara i ima slobodan krevet.
      *
      * Vraća ['student' => 'Ime Prezime (indeks)', 'stara' => 'Dom 1 · A 110', 'nova' => 'Dom 1 · B 212'].
      * Baca RuntimeException sa porukom za administratora.
+     * $zapis (nije obavezno) – upis u dnevnik akcija sa rezultatom, poziva se u istoj transakciji pre commit-a.
      */
-    public function premestiUSobu(int $ugovorId, int $novaSobaId): array
+    public function premestiUSobu(int $ugovorId, int $novaSobaId, ?callable $zapis = null): array
     {
         $this->conn->begin_transaction();
         try {
@@ -499,12 +509,22 @@ class SmestajRepository extends BaseRepository
                     . (int)$soba['broj_kreveta'] . ' kreveta). Izaberi drugu sobu.');
             }
 
+            // Zaduženja bez zapamćene sobe (napravljena pre kolone soba_id) dobijaju staru sobu, da ne bi prešla na novu
+            $staraSobaId = (int)$ugovor['soba_id'];
+            $stmt = $this->conn->prepare('UPDATE smestaj_zaduzenja SET soba_id = ? WHERE ugovor_id = ? AND soba_id IS NULL');
+            $stmt->bind_param('ii', $staraSobaId, $ugovorId);
+            $stmt->execute();
+
             $stmt = $this->conn->prepare('UPDATE smestaj_ugovori SET soba_id = ? WHERE id = ?');
             $stmt->bind_param('ii', $novaSobaId, $ugovorId);
             $stmt->execute();
 
+            $rezultat = ['student' => $opisStudenta, 'stara' => $staraSoba, 'nova' => $novaSoba];
+            if ($zapis !== null) {
+                $zapis($rezultat);
+            }
             $this->conn->commit();
-            return ['student' => $opisStudenta, 'stara' => $staraSoba, 'nova' => $novaSoba];
+            return $rezultat;
         } catch (Throwable $e) {
             $this->conn->rollback();
             throw $e;
@@ -518,8 +538,9 @@ class SmestajRepository extends BaseRepository
      *
      * Vraća ['student' => 'Ime Prezime (indeks)', 'soba' => 'Dom 1 · A 214', 'obrisano' => 1].
      * Baca RuntimeException kad ugovor ne postoji ili je već raskinut.
+     * $zapis (nije obavezno) – upis u dnevnik akcija sa rezultatom, poziva se u istoj transakciji pre commit-a.
      */
-    public function raskiniUgovor(int $ugovorId): array
+    public function raskiniUgovor(int $ugovorId, ?callable $zapis = null): array
     {
         $this->conn->begin_transaction();
         try {
@@ -549,12 +570,16 @@ class SmestajRepository extends BaseRepository
             $stmt->execute();
             $obrisano = $stmt->affected_rows;
 
-            $this->conn->commit();
-            return [
+            $rezultat = [
                 'student' => $ugovor['ime'] . ' ' . $ugovor['prezime'] . ' (' . $ugovor['broj_indeksa'] . ')',
                 'soba' => $ugovor['dom'] . ' · ' . $ugovor['paviljon'] . ' ' . $ugovor['broj'],
                 'obrisano' => $obrisano,
             ];
+            if ($zapis !== null) {
+                $zapis($rezultat);
+            }
+            $this->conn->commit();
+            return $rezultat;
         } catch (Throwable $e) {
             $this->conn->rollback();
             throw $e;
@@ -564,13 +589,14 @@ class SmestajRepository extends BaseRepository
     /**
      * Pravi zaduženja za mesec svim aktivnim ugovorima koji važe u tom mesecu
      * (iznos = mesečna cena iz ugovora, rok 20. u mesecu). Ugovori koji već imaju
-     * zaduženje za taj mesec se preskaču. Vraća broj novih zaduženja.
+     * zaduženje za taj mesec se preskaču. Svako zaduženje pamti trenutnu sobu iz ugovora.
+     * Vraća broj novih zaduženja.
      */
     public function napraviZaduzenja(string $mesec): int
     {
         $stmt = $this->conn->prepare(
-            'INSERT INTO smestaj_zaduzenja (ugovor_id, mesec, iznos, rok_placanja)
-             SELECT u.id, ?, u.mesecna_cena, DATE_FORMAT(?, \'%Y-%m-20\')
+            'INSERT INTO smestaj_zaduzenja (ugovor_id, soba_id, mesec, iznos, rok_placanja)
+             SELECT u.id, u.soba_id, ?, u.mesecna_cena, DATE_FORMAT(?, \'%Y-%m-20\')
              FROM smestaj_ugovori u
              WHERE u.aktivan = 1 AND u.vazi_od <= LAST_DAY(?) AND u.vazi_do >= ?
                AND NOT EXISTS (SELECT 1 FROM smestaj_zaduzenja z WHERE z.ugovor_id = u.id AND z.mesec = ?)'
