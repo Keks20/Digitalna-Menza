@@ -1205,6 +1205,11 @@ INSERT INTO smestaj_zaduzenja (ugovor_id, mesec, iznos, rok_placanja, placeno, d
 (20, @prosli, 2800.00, @prosli + INTERVAL 19 DAY, 1, (SELECT kreirano FROM transakcije WHERE id = 112), 112),
 (20, @mesec, 2800.00, @mesec + INTERVAL 19 DAY, 0, NULL, NULL);
 
+-- Svako zaduženje pamti sobu iz ugovora u trenutku pravljenja
+UPDATE smestaj_zaduzenja z
+JOIN smestaj_ugovori u ON u.id = z.ugovor_id
+SET z.soba_id = u.soba_id;
+
 -- ---------- Jelovnik: ova i sledeća nedelja, sve tri menze ----------
 INSERT INTO jelovnik (menza_id, datum, tip_obroka_id, jelo, posno, redosled) VALUES
 (1, @pon + INTERVAL 0 DAY, 1, 'Omlet sa sirom, hleb', 0, 1),

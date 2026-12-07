@@ -13,15 +13,20 @@ $stilovi = ['css/jelovnik.css', 'css/admin_uplate.css', 'css/admin_studenti.css'
 require __DIR__ . '/delovi/zaglavlje.php';
 require __DIR__ . '/delovi/admin_meni.php';
 
-// Boja oznake po vrsti akcije
+// Boja oznake po vrsti akcije; crvena je samo za odbijene pokušaje (oznaka „Odbijeno“)
 $BOJE_AKCIJA = [
     'prijava' => 'tag-gray',
-    'kartica' => 'tag-red',
+    'odjava' => 'tag-gray',
+    'pristup' => 'tag-gray',
+    'kartica' => 'tag-orange',
     'kategorija' => 'tag-blue',
     'cene' => 'tag-orange',
     'jelovnik' => 'tag-orange',
     'obavestenje' => 'tag-green',
     'zaduzenja' => 'tag-blue',
+    'smestaj' => 'tag-blue',
+    'izvoz' => 'tag-green',
+    'kasa' => 'tag-green',
 ];
 
 $prviNaStrani = $ukupno === 0 ? 0 : ($strana - 1) * $poStrani + 1;
@@ -74,7 +79,7 @@ $danas = date('Y-m-d');
 
         <?php foreach ($zapisi as $z): ?>
           <?php $kada = strtotime($z['vreme']); ?>
-          <article class="log-row">
+          <article class="log-row<?php echo $z['odbijeno'] ? ' is-rejected' : ''; ?>">
             <div class="log-time">
               <span class="pay-clock"><?php echo date('H:i', $kada); ?></span>
               <span class="pay-date"><?php echo date('Y-m-d', $kada) === $danas ? 'danas' : date('d.m.Y.', $kada); ?></span>
@@ -82,6 +87,9 @@ $danas = date('Y-m-d');
             <div class="log-admin min-w-0"><p class="pay-name"><?php echo htmlspecialchars($z['admin_ime']); ?></p></div>
             <div class="log-action">
               <span class="tag ms-0 <?php echo $BOJE_AKCIJA[$z['akcija']] ?? 'tag-gray'; ?>"><?php echo htmlspecialchars($z['naziv_akcije']); ?></span>
+              <?php if ($z['odbijeno']): ?>
+                <span class="tag ms-0 tag-red">Odbijeno</span>
+              <?php endif; ?>
             </div>
             <div class="log-text"><?php echo htmlspecialchars($z['opis']); ?></div>
             <div class="log-ip"><?php echo htmlspecialchars($z['ip']); ?></div>

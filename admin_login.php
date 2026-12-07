@@ -4,7 +4,8 @@
  * Izgled je u views/admin_login.view.php.
  *
  * Posle prijave: administrator ide na admin_pocetna.php, kasir na kasir_bonovi.php.
- * Uspešna prijava se upisuje u dnevnik akcija (admin_dnevnik.php).
+ * Svaki pokušaj prijave se upisuje u dnevnik akcija (admin_dnevnik.php): uspešna prijava, pogrešna lozinka,
+ * nepostojeće korisničko ime (upisuje se uneto ime, skraćeno), pauza zbog previše pokušaja, istekao CSRF token.
  * Posle 5 pogrešnih pokušaja za isto ime prijava se zaustavlja na 10 minuta (src/PokusajiPrijave.php).
  * admin_login.php?istekla=1 – zaposleni je odjavljen jer 20 minuta nije bio aktivan (includes/provera_admina.php).
  *
@@ -35,17 +36,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $korisnickoIme = trim($_POST['korisnicko_ime'] ?? '');
     $lozinka = $_POST['lozinka'] ?? '';
 
+    $dnevnik = new AdminDnevnikRepository();
+
     if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
         $greska = 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.';
+        $dnevnik->upisiBezPrijave(null, $korisnickoIme, 'prijava', 'Odbijena prijava: neispravan ili istekao CSRF token.');
     } elseif ($korisnickoIme === '' || $lozinka === '') {
         $greska = 'Upiši korisničko ime i lozinku.';
+        $dnevnik->upisiBezPrijave(null, $korisnickoIme, 'prijava', 'Odbijena prijava: prazno korisničko ime ili lozinka.');
     } elseif ($adminAuth->login($korisnickoIme, $lozinka)) {
         $prijavljeni = (new AdminRepository())->read($adminAuth->adminId());
-        (new AdminDnevnikRepository())->upisi($prijavljeni, 'prijava', 'Prijava (' . $prijavljeni->nazivUloge() . ').');
+        $dnevnik->upisi($prijavljeni, 'prijava', 'Prijava (' . $prijavljeni->nazivUloge() . ').');
         header('Location: ' . $adminAuth->pocetnaStrana());
         exit;
     } else {
         $greska = $adminAuth->getGreska();
+        // U dnevnik ide razlog i uneto korisničko ime (skraćeno, samo dozvoljeni znaci) – lozinka nikad
+        $neuspeh = $adminAuth->neuspeh() ?? ['razlog' => 'lozinka', 'admin_id' => null, 'pauza_posle' => false];
+        $opisi = [
+            'pauza' => 'Odbijena prijava: previše pogrešnih pokušaja, prijava je privremeno zaustavljena.',
+            'nepostoji' => 'Odbijena prijava: nepostojeće korisničko ime.',
+            'lozinka' => 'Odbijena prijava: pogrešna lozinka.',
+        ];
+        $opis = $opisi[$neuspeh['razlog']] ?? $opisi['lozinka'];
+        if ($neuspeh['razlog'] !== 'pauza' && $neuspeh['pauza_posle']) {
+            $opis .= ' Posle ovog pokušaja prijava je zaustavljena (' . PokusajiPrijave::PAUZA_MIN . ' min).';
+        }
+        $dnevnik->upisiBezPrijave($neuspeh['admin_id'], $korisnickoIme, 'prijava', $opis);
     }
 }
 

@@ -17,6 +17,16 @@ class AdminAuth extends BaseAuth
         'kasir' => 'kasir_bonovi.php',
     ];
 
+    /**
+     * Zašto poslednja prijava nije uspela (za dnevnik akcija): null posle uspešne prijave, inače
+     * ['razlog' => 'pauza' | 'nepostoji' | 'lozinka', 'admin_id' => id naloga ili null, 'pauza_posle' => bool]
+     * pauza_posle = posle ovog pokušaja prijava za taj nalog / adresu je zaustavljena zbog previše pogrešnih pokušaja.
+     */
+    private ?array $neuspeh = null;
+
+    /** Id zaposlenog koji je upravo odjavljen zbog neaktivnosti (za dnevnik akcija) */
+    private ?int $istekaoNalogId = null;
+
     protected function kljucAktivnosti(): string
     {
         return 'admin_aktivnost';
@@ -33,6 +43,7 @@ class AdminAuth extends BaseAuth
 
         // Previše pogrešnih pokušaja za ovo ime ili sa ove adrese -> pauza
         if ($this->prijavaNaPauzi($korisnickoIme)) {
+            $this->neuspeh = ['razlog' => 'pauza', 'admin_id' => null, 'pauza_posle' => true];
             return false;
         }
 
@@ -44,6 +55,11 @@ class AdminAuth extends BaseAuth
         // Ista poruka za nepostojeće ime i pogrešnu lozinku
         if (!$row || !password_verify($lozinka, $row['lozinka_hash'])) {
             $this->neuspelaPrijava($korisnickoIme, 'Pogrešno korisničko ime ili lozinka.');
+            $this->neuspeh = [
+                'razlog' => $row ? 'lozinka' : 'nepostoji',
+                'admin_id' => $row ? (int)$row['id'] : null,
+                'pauza_posle' => (new PokusajiPrijave())->pauzaSekundi($this->vrstaPrijave(), $korisnickoIme, $this->adresaKlijenta()) > 0,
+            ];
             return false;
         }
 
@@ -52,7 +68,31 @@ class AdminAuth extends BaseAuth
         $_SESSION['admin_uloga'] = $row['uloga'];
         $_SESSION['admin_ime'] = $row['ime_prezime'];
         $this->uspesnaPrijava($korisnickoIme);
+        $this->neuspeh = null;
         return true;
+    }
+
+    /** Razlog poslednje neuspele prijave (vidi $neuspeh) */
+    public function neuspeh(): ?array
+    {
+        return $this->neuspeh;
+    }
+
+    /** Pamti ko je odjavljen zbog neaktivnosti, da bi se to upisalo u dnevnik */
+    protected function aktivnaSesija(): bool
+    {
+        $id = (int)($_SESSION['admin_id'] ?? 0);
+        $aktivna = parent::aktivnaSesija();
+        if (!$aktivna && $id > 0) {
+            $this->istekaoNalogId = $id;
+        }
+        return $aktivna;
+    }
+
+    /** Id zaposlenog koji je u ovom zahtevu odjavljen zbog neaktivnosti, ili null */
+    public function istekaoNalogId(): ?int
+    {
+        return $this->istekaoNalogId;
     }
 
     /**

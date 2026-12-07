@@ -25,7 +25,7 @@
 
 .log-time   { grid-area: time; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .log-admin  { grid-area: admin; }
-.log-action { grid-area: action; text-align: right; }
+.log-action { grid-area: action; display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: center; gap: 4px; }
 .log-text   { grid-area: text; overflow-wrap: anywhere; }
 .log-ip     { grid-area: ip; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
 
@@ -40,10 +40,16 @@
   font-weight: 600;
 }
 
+/* Odbijen pokušaj: crvena linija levo (uz oznaku „Odbijeno“) */
+.log-row.is-rejected {
+  padding-left: 10px;
+  box-shadow: inset 3px 0 0 #d64545;
+}
+
 @media (min-width: 992px) {
   .log-head,
   .log-row {
-    grid-template-columns: 132px minmax(0, 1fr) 112px minmax(0, 3fr) 120px;
+    grid-template-columns: 132px minmax(0, 1fr) 180px minmax(0, 3fr) 120px;
     column-gap: 16px;
   }
 
@@ -53,7 +59,14 @@
     padding: 14px 16px;
   }
 
-  .log-action,
+  .log-row.is-rejected {
+    padding-left: 16px;
+  }
+
+  .log-action {
+    justify-content: flex-start;
+  }
+
   .log-ip {
     text-align: left;
   }

@@ -91,8 +91,9 @@ class Kasa
     /**
      * Izdavanje obroka. Sve provere se ponavljaju unutar transakcije.
      * Vraća isti niz kao proveri(); ako je ishod 'izdato', red je upisan ('id' = novi red u iskorisceni_obroci).
+     * $zapis (nije obavezno) – upis u dnevnik akcija sa rezultatom, poziva se u istoj transakciji pre commit-a.
      */
-    public function izdaj(int $karticaId, int $tipObrokaId, int $menzaId, int $kasirId, ?int $vreme = null): array
+    public function izdaj(int $karticaId, int $tipObrokaId, int $menzaId, int $kasirId, ?int $vreme = null, ?callable $zapis = null): array
     {
         $vreme = $vreme ?? time();
         if (!$this->postojiTipObroka($tipObrokaId)) {
@@ -119,6 +120,9 @@ class Kasa
             $stmt->execute();
             $rezultat['id'] = $this->conn->insert_id;
             $rezultat['ishod'] = 'izdato';
+            if ($zapis !== null) {
+                $zapis($rezultat);
+            }
 
             $this->conn->commit();
             return $rezultat;

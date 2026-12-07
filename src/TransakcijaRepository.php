@@ -634,7 +634,7 @@ class TransakcijaRepository extends BaseRepository
                 'SELECT z.iznos, z.mesec, z.placeno, s.dom, s.paviljon, s.broj AS soba
                  FROM smestaj_zaduzenja z
                  JOIN smestaj_ugovori u ON u.id = z.ugovor_id
-                 JOIN sobe s ON s.id = u.soba_id
+                 JOIN sobe s ON s.id = COALESCE(z.soba_id, u.soba_id)
                  WHERE z.id = ? AND u.student_id = ?
                  FOR UPDATE'
             );
@@ -659,7 +659,7 @@ class TransakcijaRepository extends BaseRepository
 
             $novoStanje = $this->dodajNaStanje($karticaId, -$iznos);
 
-            // "Stanarina za oktobar 2026 – Dom 1, A 214"
+            // "Stanarina za oktobar 2026 – Dom 1, A 214" – soba u kojoj je student bio kad je zaduženje napravljeno
             $opis = 'Stanarina za ' . Format::mesecGodina($zaduzenje['mesec']) . ' – '
                 . $zaduzenje['dom'] . ', ' . $zaduzenje['paviljon'] . ' ' . $zaduzenje['soba'];
             $tip = 'smestaj';

@@ -27,6 +27,9 @@
  *   $csrfToken        string
  *
  * Imena polja (POST): akcija, csrf_token, bon, broj_kartice, tip_obroka; izbor menze je GET ?menza=<id>
+ * Svaki pokušaj na kasi se upisuje u dnevnik akcija (akcija 'kasa'): izdat obrok (u istoj transakciji sa izdavanjem),
+ * odbijeno izdavanje sa razlogom (blokirana kartica, van radnog vremena, već izdat, nema obroka, nepoznat QR kod),
+ * istekao CSRF token, nepoznata akcija i promena menze. Tekst QR bona se ne upisuje.
  */
 $dozvoljeneUloge = ['kasir', 'admin'];
 require_once __DIR__ . '/includes/provera_admina.php';
@@ -54,6 +57,9 @@ foreach ($menze as $m) {
     $menzePoId[(int)$m['id']] = $m;
 }
 if (isset($_GET['menza']) && isset($menzePoId[(int)$_GET['menza']])) {
+    if ((int)$_GET['menza'] !== (int)$stanjeKase['menza_id']) {
+        $dnevnik->upisi($admin, 'kasa', 'Kasa prebačena u menzu „' . $menzePoId[(int)$_GET['menza']]['naziv'] . '“.');
+    }
     $stanjeKase['menza_id'] = (int)$_GET['menza'];
     $stanjeKase['provera'] = null;
     header('Location: kasir_bonovi.php');
@@ -75,6 +81,17 @@ function zapamtiSkeniranje(array &$stanjeKase, array $rezultat): void
         'razlog' => $rezultat['ishod'] === 'izdato' ? '' : ($rezultat['razlog'] ?? ''),
     ]);
     $stanjeKase['skeniranja'] = array_slice($stanjeKase['skeniranja'], 0, BROJ_SKENIRANJA);
+}
+
+/**
+ * Odbijeno izdavanje u dnevnik akcija: razlog, student i kartica (kad su poznati), obrok i menza.
+ * Tekst QR bona se ne upisuje.
+ */
+function zabeleziOdbijeno(AdminDnevnikRepository $dnevnik, Admin $admin, array $rezultat, string $menza): void
+{
+    $ko = isset($rezultat['student']) ? $rezultat['student'] . ' (' . Format::brojKartice((string)$rezultat['broj_kartice']) . ')' : '';
+    $dnevnik->odbijeno($admin, 'kasa', 'Odbijeno izdavanje' . (isset($rezultat['obrok']) ? ' – ' . mb_strtolower($rezultat['obrok']) : '')
+        . ($ko !== '' ? ', ' . $ko : '') . ', ' . $menza . ': ' . ($rezultat['razlog'] ?? 'nepoznat razlog'));
 }
 
 /** Posle provere: ako može, čeka se potvrda kasira; ako ne može, odmah u spisak skeniranja */
@@ -99,15 +116,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $akcija = (string)($_POST['akcija'] ?? '');
 
     if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        $dnevnik->odbijenToken($admin, 'kasa', $akcija);
         $stanjeKase['rezultat'] = ['ishod' => 'odbijeno', 'razlog' => 'Sesija je istekla. Osveži stranicu i skeniraj ponovo.', 'skenirano' => date('H:i:s')];
 
     } elseif ($akcija === 'skeniraj') {
         $bon = Bon::proveri((string)($_POST['bon'] ?? ''));
-        if (!$bon['ispravan']) {
-            posleProvere($stanjeKase, ['ishod' => 'odbijeno', 'razlog' => $bon['greska']]);
-        } else {
-            posleProvere($stanjeKase, $kasa->proveri($bon['kartica_id'], $bon['tip_obroka_id']));
+        $rezultatProvere = !$bon['ispravan']
+            ? ['ishod' => 'odbijeno', 'razlog' => 'Nepoznat ili neispravan QR kod (' . $bon['greska'] . ')']
+            : $kasa->proveri($bon['kartica_id'], $bon['tip_obroka_id']);
+        if ($rezultatProvere['ishod'] !== 'moze') {
+            zabeleziOdbijeno($dnevnik, $admin, $rezultatProvere, $menza['naziv']);
         }
+        if (!$bon['ispravan']) {
+            $rezultatProvere['razlog'] = $bon['greska'];
+        }
+        posleProvere($stanjeKase, $rezultatProvere);
 
     } elseif ($akcija === 'kartica') {
         // Rezervni put kad kamera ne radi: broj kartice + obrok (podrazumevano onaj koji se sada služi)
@@ -116,19 +139,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $karticaId = $broj !== null ? $kasa->karticaPoBroju($broj) : null;
 
         if ($broj === null) {
-            posleProvere($stanjeKase, ['ishod' => 'odbijeno', 'razlog' => 'Broj kartice ima 12 cifara.']);
+            $rezultatProvere = ['ishod' => 'odbijeno', 'razlog' => 'Broj kartice ima 12 cifara.'];
         } elseif ($karticaId === null) {
-            posleProvere($stanjeKase, ['ishod' => 'odbijeno', 'razlog' => 'Kartica ' . Format::brojKartice($broj) . ' ne postoji.']);
+            $rezultatProvere = ['ishod' => 'odbijeno', 'razlog' => 'Kartica ' . Format::brojKartice($broj) . ' ne postoji.'];
         } else {
-            posleProvere($stanjeKase, $kasa->proveri($karticaId, $tipId));
+            $rezultatProvere = $kasa->proveri($karticaId, $tipId);
         }
+        if ($rezultatProvere['ishod'] !== 'moze') {
+            zabeleziOdbijeno($dnevnik, $admin, $rezultatProvere + ['razlog' => ''], $menza['naziv'] . ', unos broja kartice');
+        }
+        posleProvere($stanjeKase, $rezultatProvere);
 
     } elseif ($akcija === 'izdaj') {
         $provera = $stanjeKase['provera'];
         if ($provera === null || time() - $provera['vreme'] > ROK_ZA_POTVRDU) {
+            $dnevnik->odbijeno($admin, 'kasa', 'Odbijeno izdavanje, ' . $menza['naziv'] . ': provera je istekla ili nije urađena.');
             $stanjeKase['rezultat'] = ['ishod' => 'odbijeno', 'razlog' => 'Provera je istekla – skeniraj bon ponovo.', 'skenirano' => date('H:i:s')];
         } else {
-            $rezultat = $kasa->izdaj($provera['kartica_id'], $provera['tip_obroka_id'], (int)$menza['id'], $adminId);
+            // Izdavanje i zapis u dnevniku u istoj transakciji; odbijeno (npr. u međuvremenu izdat) se upisuje posebno
+            $rezultat = $kasa->izdaj($provera['kartica_id'], $provera['tip_obroka_id'], (int)$menza['id'], $adminId, null,
+                $dnevnik->zapis($admin, 'kasa', fn($r) => 'Izdat obrok – ' . mb_strtolower($r['obrok']) . ', ' . $r['student'] . ' ('
+                    . Format::brojKartice((string)$r['broj_kartice']) . '), ' . $menza['naziv'] . '; preostalo ' . (int)$r['preostalo_posle'] . '.'));
+            if ($rezultat['ishod'] !== 'izdato') {
+                zabeleziOdbijeno($dnevnik, $admin, $rezultat, $menza['naziv']);
+            }
             $rezultat['skenirano'] = date('H:i:s');
             zapamtiSkeniranje($stanjeKase, $rezultat);
             $stanjeKase['rezultat'] = $rezultat;
@@ -138,6 +172,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($akcija === 'odustani') {
         $stanjeKase['provera'] = null;
         $stanjeKase['rezultat'] = null;
+    } else {
+        $dnevnik->odbijeno($admin, 'kasa', 'Odbijen zahtev na kasi: nepoznata akcija.');
     }
 
     header('Location: kasir_bonovi.php');

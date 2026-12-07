@@ -31,10 +31,14 @@
  * Kategorija određuje cenu obroka (samofinansiranje = cena za samofinansirajuće iz src/Cenovnik.php:
  * budžetska × faktor ili posebna cena, kako je podešeno na admin_jelovnik.php) i koje obroke student sme da kupi
  * (ko živi u Kragujevcu i nije u domu – samo ručak); pravila su u src/Student.php.
+ * Studentu sa aktivnim ugovorom o smeštaju kategorija ne može da pređe u samofinansiranje ni u Kragujevac
+ * (Student::imaPravoNaDom) – izmena se odbija porukom, dok se ugovor ne raskine na strani Smeštaj
+ * (provera nad zaključanim redom studenta u StudentRepository::postaviKategoriju).
  * Već kupljeni obroci na koje kategorija nema pravo ne mogu da se iskoriste (kasa ih ne izdaje, src/Kasa.php)
  * i ističu poslednjeg dana meseca; novac se ne vraća.
  *
- * Promena kategorije i blokiranje / odblokiranje kartice se upisuju u dnevnik akcija (admin_dnevnik.php).
+ * Promena kategorije, blokiranje / odblokiranje kartice i izvoz se upisuju u dnevnik akcija (admin_dnevnik.php) – uspešni
+ * i odbijeni pokušaji (istekao CSRF token, nepostojeći student / kartica, nedozvoljena vrednost, ugovor u domu, već blokirana).
  *
  * Blokirana kartica ne može da se prijavi, dopuni, kupi obroke ni dobije obrok na kasi;
  * student koji je baš tada prijavljen biva odjavljen na sledećem kliku (includes/provera_prijave.php).
@@ -144,6 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nazad = adminStudentiUrl();
 
     if (!$adminAuth->validateCsrfToken($_POST['csrf_token'] ?? '')) {
+        $dnevnik->odbijenToken($admin, $akcija === 'kategorija' ? 'kategorija' : ($akcija === 'izvoz' ? 'izvoz' : 'kartica'), $akcija);
         Poruka::postavi('danger', 'Sesija je istekla. Osveži stranicu i pokušaj ponovo.');
         header('Location: ' . $nazad);
         exit;
@@ -187,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $opisFiltera[] = 'pretraga „' . $q . '“';
         }
         $broj = count($redovi);
-        (new AdminDnevnikRepository())->upisi($admin, 'izvoz', 'Izvoz studenata u CSV: ' . $broj . ' '
+        $dnevnik->upisi($admin, 'izvoz', 'Izvoz studenata u CSV: ' . $broj . ' '
             . Format::mnozina($broj, 'student', 'studenta', 'studenata')
             . ($opisFiltera ? ' (' . implode(', ', $opisFiltera) . ')' : ' (svi)') . '.');
 
@@ -205,15 +210,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $izabrani = $studentRepo->read((int)($_POST['student_id'] ?? 0));
 
         if (!$izabrani) {
+            $dnevnik->odbijeno($admin, 'kategorija', 'Odbijena izmena kategorije: student ne postoji.');
             Poruka::postavi('danger', 'Student ne postoji.');
         } elseif (!isset($FINANSIRANJA[$finansiranje]) || !isset($PREBIVALISTA[$prebivaliste])) {
+            $dnevnik->odbijeno($admin, 'kategorija', 'Odbijena izmena kategorije za ' . $izabrani->punoIme() . ' ('
+                . $izabrani->broj_indeksa . '): nedozvoljena vrednost finansiranja ili mesta stanovanja.');
             Poruka::postavi('danger', 'Izaberi finansiranje i mesto stanovanja iz ponuđenih.');
         } else {
+            $opisStudenta = $izabrani->punoIme() . ' (' . $izabrani->broj_indeksa . ')';
             $staraKategorija = $izabrani->nazivKategorije();
-            $studentRepo->postaviKategoriju((int)$izabrani->id, $finansiranje, $prebivaliste);
+            // Naziv nove kategorije za dnevnik (upis ide u istu transakciju sa izmenom)
+            $nova = clone $izabrani;
+            $nova->finansiranje = $finansiranje;
+            $nova->prebivaliste = $prebivaliste;
+            try {
+                $studentRepo->postaviKategoriju((int)$izabrani->id, $finansiranje, $prebivaliste, $dnevnik->zapis($admin, 'kategorija',
+                    fn() => $opisStudenta . ': „' . $staraKategorija . '“ → „' . $nova->nazivKategorije() . '“.'));
+            } catch (RuntimeException $e) {
+                // Odbijena izmena (npr. student ima aktivan ugovor u domu) – u dnevnik sa razlogom
+                $dnevnik->odbijeno($admin, 'kategorija', 'Odbijena izmena kategorije za ' . $opisStudenta . ' („'
+                    . $staraKategorija . '“ → „' . $nova->nazivKategorije() . '“): '
+                    . ($e instanceof mysqli_sql_exception ? 'greška baze.' : $e->getMessage()));
+                Poruka::postavi('danger', $izabrani->punoIme() . ': ' . ($e instanceof mysqli_sql_exception
+                    ? 'izmena trenutno nije uspela. Pokušaj ponovo.' : $e->getMessage()));
+                header('Location: ' . $nazad);
+                exit;
+            }
             $izabrani = $studentRepo->read((int)$izabrani->id);
-            (new AdminDnevnikRepository())->upisi($admin, 'kategorija', $izabrani->punoIme() . ' (' . $izabrani->broj_indeksa
-                . '): „' . $staraKategorija . '“ → „' . $izabrani->nazivKategorije() . '“.');
             Poruka::postavi('success', $izabrani->punoIme() . ': kategorija je sada „' . $izabrani->nazivKategorije()
                 . '“ – ' . ($izabrani->samoRucak() ? 'samo ručak' : 'sva tri obroka') . ', '
                 . ($izabrani->jeSamofinansirajuci()
@@ -229,18 +252,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $student = $kartica ? $studentRepo->read((int)$kartica->student_id) : null;
 
     if ($noviStatus === null) {
+        $dnevnik->odbijeno($admin, 'kartica', 'Odbijen zahtev na strani Studenti: nepoznata akcija.');
         Poruka::postavi('danger', 'Nepoznata akcija.');
     } elseif (!$kartica || !$student) {
+        $dnevnik->odbijeno($admin, 'kartica', 'Odbijeno ' . ($noviStatus === 'blokirana' ? 'blokiranje' : 'odblokiranje')
+            . ' kartice: kartica ne postoji.');
         Poruka::postavi('danger', 'Kartica ne postoji.');
     } else {
         $opis = 'Kartica ' . $kartica->formatiranBroj() . ' (' . $student->punoIme() . ')';
-        if ($karticaRepo->postaviStatus($karticaId, $noviStatus)) {
-            (new AdminDnevnikRepository())->upisi($admin, 'kartica', $opis
-                . ($noviStatus === 'blokirana' ? ' je blokirana.' : ' je odblokirana.'));
+        // Promena statusa i zapis u dnevniku u jednoj transakciji
+        $promenjeno = $dnevnik->uTransakciji($admin, 'kartica', fn() => $karticaRepo->postaviStatus($karticaId, $noviStatus),
+            fn($uspelo) => $uspelo ? $opis . ($noviStatus === 'blokirana' ? ' je blokirana.' : ' je odblokirana.') : null);
+        if ($promenjeno) {
             Poruka::postavi('success', $opis . ($noviStatus === 'blokirana'
                 ? ' je blokirana. Student ne može da se prijavi, dopuni karticu, kupi obroke ni dobije obrok na kasi.'
                 : ' je ponovo aktivna.'));
         } else {
+            $dnevnik->odbijeno($admin, 'kartica', 'Odbijeno ' . ($noviStatus === 'blokirana' ? 'blokiranje: ' : 'odblokiranje: ')
+                . $opis . ($noviStatus === 'blokirana' ? ' je već blokirana.' : ' je već aktivna.'));
             Poruka::postavi('danger', $opis . ($noviStatus === 'blokirana' ? ' je već blokirana.' : ' je već aktivna.'));
         }
     }
