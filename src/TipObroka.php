@@ -33,12 +33,20 @@ class TipObroka
     /**
      * Koliko najmanje obroka jedne vrste mora da se kupi za dati mesec ('Y-m-01'):
      * 10 do 20. u mesecu, 1 (pojedinačno) od 21. za tekući mesec; za sledeći mesec uvek 10.
+     * Kad je do 20. ostalo manje od 10 dana (20. februar, 28 dana), najmanje je onoliko koliko je ostalo dana (9).
      */
     public static function najmanjeZaKupovinu(string $mesec, ?int $vreme = null): int
     {
         $vreme = $vreme ?? time();
-        $tekuci = $mesec === date('Y-m-01', $vreme);
-        return $tekuci && (int)date('j', $vreme) > self::GRANICNI_DAN ? 1 : self::NAJMANJE_DO_20;
+        if ($mesec !== date('Y-m-01', $vreme)) {
+            return self::NAJMANJE_DO_20;
+        }
+        $dan = (int)date('j', $vreme);
+        if ($dan > self::GRANICNI_DAN) {
+            return 1;
+        }
+        $ostaloDana = (int)date('t', $vreme) - $dan + 1;
+        return min(self::NAJMANJE_DO_20, $ostaloDana);
     }
 
     /** Subota ili nedelja – tada nema večere, nego se uz ručak dobija lanč paket */

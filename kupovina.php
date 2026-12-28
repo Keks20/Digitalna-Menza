@@ -23,7 +23,8 @@
  *
  * Najviše: jedan obrok iste vrste po preostalom danu u mesecu – za tekući mesec onoliko koliko je ostalo dana
  * (računajući danas), umanjeno za već kupljene a neiskorišćene.
- * Najmanje: do 20. u mesecu 10 obroka po vrsti, od 21. pojedinačno; za sledeći mesec uvek 10
+ * Najmanje: do 20. u mesecu 10 obroka po vrsti, od 21. pojedinačno; za sledeći mesec uvek 10,
+ * a 20. februara (28 dana) 9, koliko je ostalo dana
  * (TipObroka::najmanjeZaKupovinu()). Vrsta sa količinom 0 se ne kupuje. Kad do gornje granice nema mesta
  * za najmanju količinu, polje te vrste je zaključano.
  * Neiskorišćeni obroci propadaju na kraju meseca.
@@ -42,7 +43,7 @@
  *                                 cena = cena jednog obroka za ovog studenta (ne osnovna cena iz tipa)
  *                                 dozvoljen = false kad kategorija studenta nema pravo na taj obrok (tada je maks = 0)
  *                                 maks = koliko još sme da se kupi za izabrani mesec
- *                                 najmanje = najmanja količina kad se ta vrsta kupuje (10 ili 1)
+ *                                 najmanje = najmanja količina kad se ta vrsta kupuje (10 ili 1; 20. februara 9)
  *                                 zakljucan = true kad je maks < najmanje (ništa ne može da se kupi), razlog je u napomena
  *   $opisNajmanje string          'najmanje 10 do 20. u mesecu' | 'od 21. pojedinačno' | 'najmanje 10' (sledeći mesec)
  *   $forma        array           ['kolicine' => [tip_id => broj]] – broj u polju (posle greške ostaje uneto)
