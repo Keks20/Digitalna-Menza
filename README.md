@@ -1,5 +1,10 @@
 # Digitalna menza
 
+## Prezentacija i prikaz urađenog
+
+- **[Prezentacija (PowerPoint)](docs/predaja/Prezentacija.pptx)**
+- **[Prikaz urađenog (PDF)](docs/predaja/Prikaz-uradjenog.pdf)**
+
 Timski projekat za predmet **Inovacije u IT-u** – veb aplikacija za Studentski centar Kragujevac:
 dopuna studentske kartice, kupovina obroka (QR bon), plaćanje smeštaja, dnevni i nedeljni jelovnik
 i mini kviz o aplikaciji.
