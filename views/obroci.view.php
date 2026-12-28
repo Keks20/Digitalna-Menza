@@ -4,7 +4,8 @@
  * (izgled po Figmi – ekran "Moji obroci").
  *
  * QR kod crta js/bon_qr.js iz data-tekst i sam ga osvežava preko data-adresa (biblioteka qrcodejs sa cdnjs).
- * Element #bonQr mora da ima data-tekst, data-adresa i data-osvezi; #bonOdbrojavanje prikazuje sekunde do novog koda.
+ * Element #bonQr mora da ima data-tekst, data-adresa, data-osvezi i data-od; #bonOdbrojavanje prikazuje sekunde do novog koda.
+ * Kad je bon iskorišćen na kasi, skripta sakriva #bonVazi i prikazuje #bonIskoriscen (dugme "Novi bon" ponovo otvara stranicu).
  * Spisak promenljivih je na vrhu obroci.php.
  * Samo prikaz, bez upita u bazu; tekst iz baze se ispisuje kroz htmlspecialchars().
  */
@@ -80,22 +81,38 @@ foreach ($obroci as $o) {
             </nav>
           <?php endif; ?>
 
-          <?php if ($bonTekst !== null): ?>
-            <div class="qr-box">
-              <div id="bonQr" class="bon-qr" role="img" aria-label="QR bon: <?php echo htmlspecialchars($nazivIzabranog); ?>"
-                   data-tekst="<?php echo htmlspecialchars($bonTekst); ?>"
-                   data-adresa="obroci.php?bon=<?php echo (int)$izabraniTip; ?>"
-                   data-osvezi="<?php echo (int)$bonOsvezavanje; ?>"></div>
+          <?php if ($vremeLancPaketa !== null && $izabraniTip === TipObroka::VECERA): ?>
+            <div class="note-box text-start mb-4">
+              <?php echo ikonica('info'); ?>
+              <p>Danas nema večere – lanč paket se uzima za vreme ručka (<?php echo htmlspecialchars($vremeLancPaketa); ?>).</p>
             </div>
-            <p class="bon-title">Pokaži kod radniku na kasi</p>
-            <p class="bon-meta">
-              <?php echo htmlspecialchars($nazivIzabranog); ?> · <?php echo htmlspecialchars($student->punoIme()); ?>
-              · kartica <?php echo htmlspecialchars($kartica->formatiranBroj()); ?>
-            </p>
-            <p class="bon-refresh">
-              <?php echo ikonica('sat'); ?>
-              <span>Kod se osvežava za <span id="bonOdbrojavanje"><?php echo (int)$bonOsvezavanje; ?></span> s — snimak ekrana ne važi</span>
-            </p>
+          <?php endif; ?>
+
+          <?php if ($bonTekst !== null): ?>
+            <div id="bonVazi">
+              <div class="qr-box">
+                <div id="bonQr" class="bon-qr" role="img" aria-label="QR bon: <?php echo htmlspecialchars($nazivIzabranog); ?>"
+                     data-tekst="<?php echo htmlspecialchars($bonTekst); ?>"
+                     data-adresa="obroci.php?bon=<?php echo (int)$izabraniTip; ?>"
+                     data-osvezi="<?php echo (int)$bonOsvezavanje; ?>"
+                     data-od="<?php echo (int)$bonOd; ?>"></div>
+              </div>
+              <p class="bon-title">Pokaži kod radniku na kasi</p>
+              <p class="bon-meta">
+                <?php echo htmlspecialchars($nazivIzabranog); ?> · <?php echo htmlspecialchars($student->punoIme()); ?>
+                · kartica <?php echo htmlspecialchars($kartica->formatiranBroj()); ?>
+              </p>
+              <p class="bon-refresh">
+                <?php echo ikonica('sat'); ?>
+                <span>Kod važi <?php echo Bon::VAZI_SEKUNDI; ?> sekundi i samo jednom – snimak ekrana ne važi</span>
+              </p>
+              <p class="bon-next">Novi kod za <span id="bonOdbrojavanje"><?php echo (int)$bonOsvezavanje; ?></span> s</p>
+            </div>
+            <div id="bonIskoriscen" class="empty-state" role="status" hidden>
+              <span class="tint-box tint-box-lg tint-green mx-auto"><?php echo ikonica('kvacica'); ?></span>
+              <p class="empty-title">Bon je iskorišćen. Osveži za novi bon.</p>
+              <a href="obroci.php?tip=<?php echo (int)$izabraniTip; ?>" class="btn btn-primary btn-app mt-3">Novi bon</a>
+            </div>
           <?php else: ?>
             <div class="empty-state">
               <span class="tint-box tint-box-lg tint-blue mx-auto"><?php echo ikonica('qr'); ?></span>
@@ -149,6 +166,9 @@ foreach ($obroci as $o) {
                 ima pravo samo na ručak. Ističu poslednjeg dana meseca, kao i svi neiskorišćeni obroci.
               </p>
             </div>
+          <?php endif; ?>
+          <?php if ($isteklo['broj'] > 0): ?>
+            <p class="expired-note mt-3 mb-0"><?php echo htmlspecialchars(Format::istekliObroci($isteklo['mesec'], $isteklo['broj'])); ?>.</p>
           <?php endif; ?>
         </section>
 

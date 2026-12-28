@@ -70,6 +70,35 @@ class KupljeniObrokRepository extends BaseRepository
     }
 
     /**
+     * Da li je student iskoristio bon otkako mu je prikazan: na kasi je upotrebljen baš taj bon ($bonKljuc), ili neki
+     * prikazan ranije na istoj stranici – kasir potvrđuje izdavanje posle skeniranja, a kod se dotle već osveži.
+     * $prikazanOd = Unix vreme prvog bona na stranici.
+     */
+    public function bonIskoriscen(int $karticaId, int $tipObrokaId, ?string $bonKljuc, int $prikazanOd): bool
+    {
+        $od = date('Y-m-d H:i:s', $prikazanOd);
+        $stmt = $this->conn->prepare(
+            'SELECT 1 FROM iskorisceni_obroci
+             WHERE kartica_id = ? AND (bon_kljuc = ? OR (tip_obroka_id = ? AND bon_kljuc IS NOT NULL AND iskorisceno > ?))
+             LIMIT 1'
+        );
+        $stmt->bind_param('isis', $karticaId, $bonKljuc, $tipObrokaId, $od);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_row() !== null;
+    }
+
+    /**
+     * Koliko je obroka propalo u prošlom mesecu (kupljeni, a neiskorišćeni do poslednjeg dana).
+     * Redovi u kupljeni_obroci ostaju zbog istorije plaćanja – ti obroci se samo više nigde ne računaju kao preostali.
+     * Vraća ['mesec' => '2026-11-01', 'broj' => 5].
+     */
+    public function istekloProslogMeseca(int $karticaId): array
+    {
+        $mesec = date('Y-m-01', strtotime('first day of last month'));
+        return ['mesec' => $mesec, 'broj' => array_sum(array_column($this->stanjeZaMesec($karticaId, $mesec), 'preostalo'))];
+    }
+
+    /**
      * Poslednji izdati obroci (za "Poslednja iskorišćenja" na stranici Moji obroci), najnoviji prvi:
      * [['tip_obroka_id' => 1, 'obrok' => 'Doručak', 'menza' => 'Menza Ekonomski', 'iskorisceno' => '2026-10-13 08:12:00'], ...]
      */

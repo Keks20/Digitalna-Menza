@@ -139,6 +139,13 @@ class Format
         return $nazivi[$tip] ?? $tip;
     }
 
+    /** ("2026-11-01", 5) -> "Novembar 2026: isteklo 5 neiskorišćenih obroka" */
+    public static function istekliObroci(string $mesec, int $broj): string
+    {
+        return ucfirst(self::mesecGodina($mesec)) . ': ' . self::mnozina($broj, 'istekao', 'istekla', 'isteklo') . ' ' . $broj . ' '
+            . self::mnozina($broj, 'neiskorišćen obrok', 'neiskorišćena obroka', 'neiskorišćenih obroka');
+    }
+
     /** Reč posle broja: (1, 'transakcija', 'transakcije', 'transakcija') -> "transakcija", 2 -> "transakcije", 5 -> "transakcija" */
     public static function mnozina(int $broj, string $jedan, string $dvaDoCetiri, string $pet): string
     {

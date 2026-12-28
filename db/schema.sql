@@ -141,7 +141,8 @@ CREATE TABLE kupljeni_obroci (
   INDEX idx_kupljeni_mesec (kartica_id, mesec)
 ) ENGINE=InnoDB;
 
--- Jedan red = jedan izdat obrok (kasir skenirao QR bon)
+-- Jedan red = jedan izdat obrok (kasir skenirao QR bon ili upisao broj kartice).
+-- bon_kljuc = potpis iz QR bona; UNIQUE ne dozvoljava da se isti bon iskoristi dva puta (NULL kad je upisan broj kartice)
 CREATE TABLE iskorisceni_obroci (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   kartica_id INT UNSIGNED NOT NULL,
@@ -149,10 +150,12 @@ CREATE TABLE iskorisceni_obroci (
   menza_id INT UNSIGNED NOT NULL,
   kasir_id INT UNSIGNED NULL,
   iskorisceno DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  bon_kljuc CHAR(16) NULL,
   CONSTRAINT fk_iskorisceni_kartica FOREIGN KEY (kartica_id) REFERENCES kartice(id),
   CONSTRAINT fk_iskorisceni_tip FOREIGN KEY (tip_obroka_id) REFERENCES tipovi_obroka(id),
   CONSTRAINT fk_iskorisceni_menza FOREIGN KEY (menza_id) REFERENCES menze(id),
   CONSTRAINT fk_iskorisceni_kasir FOREIGN KEY (kasir_id) REFERENCES admini(id) ON DELETE SET NULL,
+  UNIQUE KEY uq_iskorisceni_bon (bon_kljuc),
   INDEX idx_iskorisceni_kartica (kartica_id, iskorisceno)
 ) ENGINE=InnoDB;
 

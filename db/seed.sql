@@ -1640,6 +1640,11 @@ SET t.iznos = -p.ukupno,
 WHERE s.prebivaliste = 'kragujevac' OR s.finansiranje = 'samofinansiranje';
 
 -- ---------- Usklađivanje probnih podataka ----------
+-- Subotom i nedeljom nema večere: lanč paket se uzima za vreme ručka (17:30–20:30 -> 12:00–15:00)
+UPDATE iskorisceni_obroci
+SET iskorisceno = iskorisceno - INTERVAL 330 MINUTE
+WHERE tip_obroka_id = 3 AND WEEKDAY(iskorisceno) >= 5;
+
 -- Obrok sme da se izda samo iz paketa kupljenog za taj mesec, posle kupovine i ne u budućnosti
 -- (npr. kad se baza uvozi prvih dana u mesecu, deo iskorišćenja bi pao pre kupovine – ti redovi se brišu).
 DELETE i FROM iskorisceni_obroci i

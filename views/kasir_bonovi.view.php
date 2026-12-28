@@ -21,13 +21,11 @@ require_once __DIR__ . '/../src/Format.php';
 $IZGLED_ISHODA = [
     'moze' => ['naslov' => 'Bon važi — izdaj obrok', 'boja' => 'green', 'ikonica' => 'kvacica'],
     'izdato' => ['naslov' => 'Obrok je izdat', 'boja' => 'green', 'ikonica' => 'kvacica'],
-    'vec_izdato' => ['naslov' => 'Već izdato danas', 'boja' => 'orange', 'ikonica' => 'uzvik'],
     'odbijeno' => ['naslov' => 'Obrok se ne izdaje', 'boja' => 'red', 'ikonica' => 'iks'],
 ];
 // Oznaka i ikonica u spisku poslednjih skeniranja
 $OZNAKA_ISHODA = [
     'izdato' => ['naziv' => 'Izdato', 'oznaka' => 'tag-green', 'boja' => 'tint-green', 'ikonica' => 'kvacica'],
-    'vec_izdato' => ['naziv' => 'Već izdato', 'oznaka' => 'tag-orange', 'boja' => 'tint-orange', 'ikonica' => 'uzvik'],
     'odbijeno' => ['naziv' => 'Odbijeno', 'oznaka' => 'tag-red', 'boja' => 'tint-red', 'ikonica' => 'iks'],
 ];
 // Ikonica i boja za svaki obrok (po id-ju iz tabele tipovi_obroka) – isto kao kod studenta
@@ -36,6 +34,9 @@ $izgledObroka = [
     2 => ['ikonica' => 'jaje',  'boja' => 'tint-blue'],    // Ručak
     3 => ['ikonica' => 'mesec', 'boja' => 'tint-green'],   // Večera
 ];
+
+// Vikendom se umesto večere izdaje lanč paket
+$nazivObroka = fn(TipObroka $tip): string => $tip->naziv . ($vikend && (int)$tip->id === TipObroka::VECERA ? ' (lanč paket)' : '');
 
 $izdatoDanas = array_sum(array_column($danasBrojevi, 'izdato'));
 $cekaPotvrdu = ($rezultat['ishod'] ?? '') === 'moze';
@@ -149,7 +150,7 @@ $cekaPotvrdu = ($rezultat['ishod'] ?? '') === 'moze';
               <select class="form-select app-input meal-select" name="tip_obroka" aria-label="Obrok">
                 <?php foreach ($tipovi as $tip): ?>
                   <option value="<?php echo (int)$tip->id; ?>" <?php echo $trenutniObrok && $trenutniObrok->id == $tip->id ? 'selected' : ''; ?>>
-                    <?php echo htmlspecialchars($tip->naziv); ?>
+                    <?php echo htmlspecialchars($nazivObroka($tip)); ?>
                   </option>
                 <?php endforeach; ?>
               </select>
@@ -176,7 +177,7 @@ $cekaPotvrdu = ($rezultat['ishod'] ?? '') === 'moze';
               <div class="flex-fill">
                 <div class="d-flex justify-content-between align-items-baseline">
                   <span class="today-name">
-                    <?php echo htmlspecialchars($tip->naziv); ?>
+                    <?php echo htmlspecialchars($nazivObroka($tip)); ?>
                     <?php if ($sada): ?><span class="tag tag-green">Sada</span><?php endif; ?>
                   </span>
                   <strong><?php echo (int)$b['izdato']; ?> / <?php echo (int)$b['ima_obrok']; ?></strong>

@@ -29,6 +29,9 @@ Tehnologije: PHP 8 (OOP), MySQL/MariaDB (mysqli, prepared statements), Bootstrap
 > napravljeno, pa posle promene sobe stara zaduženja i potvrde pokazuju staru sobu). Stara baza bez te kolone ne radi. Takođe, tabela `admin_dnevnik` ima kolonu `ishod` (`uspeh` / `odbijeno`) i okidače koji
 > zabranjuju izmenu i brisanje zapisa – i to dolazi samo ponovnim uvozom `schema.sql`.
 
+> I od grane `pravila-obroka` potreban je ponovni uvoz (`schema.sql`, `seed.sql`, `kviz.sql`): tabela `iskorisceni_obroci`
+> ima kolonu `bon_kljuc` (jednokratan QR bon), a pitanja u kvizu su usklađena sa novim pravilima.
+
 > Ako MySQL nije `root` bez lozinke (podrazumevano u XAMPP-u), kopiraj `config.sample.php` u `config.local.php`
 > i u njemu promeni `db_user` / `db_pass` (i `db_host` ako treba). `config.local.php` ne ide na GitHub.
 >
@@ -61,10 +64,11 @@ Cena za samofinansirajuće posle uvoza je budžetska × 3; admin je menja na **J
 Test platne kartice (simulacija banke): `4242 4242 4242 4242` – plaćanje prolazi,
 `4000 0000 0000 0002` – banka odbija. Datum isteka bilo koji u budućnosti (npr. `12/29`), CVC bilo koje 3 cifre.
 
-Kasa: student otvori **Moji obroci** i pokaže QR bon (važi 2 minuta, osvežava se svakog minuta), a kasir ga
+Kasa: student otvori **Moji obroci** i pokaže QR bon (važi 20 sekundi i samo jednom, osvežava se na 15 sekundi), a kasir ga
 na **Provera bonova** skenira kamerom, USB čitačem ili upiše broj kartice. Obrok se izdaje samo u radnom vremenu
-tog obroka (doručak 07:00–09:30, ručak 11:30–15:00, večera 17:30–20:30) i najviše jednom dnevno. Za probu van
-radnog vremena: `Kasa::PROVERAVA_RADNO_VREME = false` u `src/Kasa.php`.
+tog obroka (doručak 07:00–09:30, ručak 11:30–15:00, večera 17:30–20:30); kupljene obroke student troši kako želi,
+bez dnevnog ograničenja. Posle izdavanja student traži novi bon dugmetom „Novi bon“. Subotom i nedeljom nema večere: bon za večeru
+važi u vreme ručka i na njega se dobija lanč paket. Za probu van radnog vremena: `Kasa::PROVERAVA_RADNO_VREME = false` u `src/Kasa.php`.
 
 Studenti se prijavljuju na `http://localhost/menza/`, a zaposleni (admin i kasir) na
 `http://localhost/menza/admin_login.php`.
@@ -83,12 +87,13 @@ za tekući i prethodni mesec). Pred odbranu je dovoljno ponovo uvesti `schema.sq
 | Dopuna platnom karticom | Marko | **Dopuna** → iznos → Platna kartica → `4242 4242 4242 4242` | stanje veće, uplata u **Istoriji**; sa `4000 0000 0000 0002` banka odbija, stanje isto |
 | Dopuna IPS QR | Marko | **Dopuna** → IPS QR → „Simuliraj prijem uplate“ | uplata „Uspešno“; bez potvrde posle 30 minuta „Isteklo“ |
 | Refundacija uplate | Marko | posle dopune: **Istorija** ili **Dopuna** → „Refundiraj“ | radi 60 minuta i samo dok se posle uplate ništa ne plati; u istoriji red „Refundacija“ |
-| Kupovina obroka | Marko | **Kupovina obroka** → tekući ili sledeći mesec → količine → Kupi | novac skinut, obroci na **Moji obroci**; najviše jedan obrok iste vrste po danu do kraja meseca |
+| Kupovina obroka | Marko | **Kupovina obroka** → tekući ili sledeći mesec → količine → Kupi | novac skinut, obroci na **Moji obroci**; do 20. u mesecu (i uvek za sledeći mesec) najmanje 10 po vrsti, od 21. pojedinačno; najviše jedan obrok iste vrste po preostalom danu u mesecu |
 | Kategorije | `0012 3456 3027` (Kragujevac), `0012 3456 9203` (samofinansiranje) | **Kupovina obroka** | Kragujevac: samo ručak; samofinansiranje: cena za samofinansirajuće (posle uvoza 3× budžetska) |
 | Cene za samofinansirajuće | admin → `0012 3456 9203` | admin: **Jelovnik i cene** → „Uvećanje budžetske cene“ (faktor, cene se računaju dok se kuca) ili „Posebna cena za svaki obrok“ → Sačuvaj cene | student vidi nove cene na **Jelovniku** i **Kupovini**; ručna cena manja od budžetske se odbija; u **Dnevniku** jedan upis („Samofinansiranje: faktor 3 → ručno; Ručak 360 → 400“); već kupljeni obroci zadržavaju staru cenu |
 | Promena cene tokom kupovine | `0012 3456 9203` + admin | student otvori **Kupovinu obroka**, admin u drugom pregledaču promeni cene, student klikne „Kupi“ | „Cena je u međuvremenu promenjena, proveri ponovo.“ sa novim iznosom; ništa nije naplaćeno; drugi klik kupuje po novoj ceni |
-| QR bon i kasa | Marko + kasir | **Moji obroci** → QR; kasir na **Provera bonova** skenira ili upiše `0012 3456 7890` | u radnom vremenu „Potvrdi izdavanje“, drugi put istog dana „već izdat“ |
-| Neiskorišćeni obroci | — | — | ističu poslednjeg dana meseca, novac se ne vraća |
+| QR bon i kasa | Marko + kasir | **Moji obroci** → QR; kasir na **Provera bonova** skenira ili upiše `0012 3456 7890` | u radnom vremenu „Potvrdi izdavanje“; isti bon drugi put „već iskorišćen“, a studentu se umesto koda pojavi „Novi bon“; drugi ručak istog dana sa novim bonom prolazi |
+| Lanč paket | Marko + kasir | subotom ili nedeljom u vreme ručka: **Moji obroci** → Večera; kasir skenira ili izabere „Večera (lanč paket)“ | izdaje se „Večera – lanč paket“; van vremena ručka kasa odbija; u **Jelovniku** piše „Lanč paket (uz ručak)“ |
+| Neiskorišćeni obroci | Marko | **Moji obroci** ili **Istorija** | propadaju poslednjeg dana meseca, novac se ne vraća; za prošli mesec piše npr. „Novembar 2026: isteklo 6 neiskorišćenih obroka“ |
 | Stanarina | Marko | **Smeštaj** → plati sa kartice ili IPS | zaduženje „Plaćeno“, potvrda o plaćanju |
 | Profil | Marko | **Profil** → lozinka, e-adresa (traži lozinku), telefon, slika | promene sačuvane, slika u zaglavlju |
 | Profilna slika | Marko | **Profil** → izaberi sliku → prevuci / uvećaj isečak → **Postavi sliku** | šalje se kvadrat 512 × 512; sa GD-om server čuva 256 × 256 JPG, bez GD-a prihvata samo kvadratnu sliku do 1024 px |
@@ -112,10 +117,11 @@ FROM kartice k LEFT JOIN transakcije t ON t.kartica_id = k.id
 GROUP BY k.id HAVING ROUND(k.stanje,2) <> ROUND(zbir,2);
 ```
 
-Automatski test novca (iz komandne linije u folderu projekta; posle sebe briše privremene podatke):
+Automatski testovi novca i kase (iz komandne linije u folderu projekta; posle sebe brišu privremene podatke):
 
 ```
 D:\xamppp\php\php.exe tests\test_novac.php
+D:\xamppp\php\php.exe tests\test_kasa.php
 ```
 
 ## Dokumentacija
@@ -172,7 +178,7 @@ src/                     klase: Database, CrudInterface, BaseRepository, BaseAut
                          Bon (potpisan QR bon), Kasa (izdavanje obroka), Statistika (admin pregled),
                          PokusajiPrijave, Greske, modeli i repozitorijumi
 db/                      schema.sql (struktura), seed.sql (test podaci), kviz.sql (pitanja za kviz)
-tests/                   test_novac.php – automatski test novca (samo iz komandne linije)
+tests/                   test_novac.php i test_kasa.php – automatski testovi novca i kase (samo iz komandne linije)
 uploads/profilne/        profilne slike studenata (PHP se tu ne izvršava)
 css/, js/                stilovi i JavaScript (svaka skripta u svom fajlu – CSP ne dozvoljava skripte u HTML-u; js/zajednicko.js: potvrde, štampa, filteri)
 config.php               podešavanja: baza, ključ za QR bon, vremenska zona, prikaz grešaka

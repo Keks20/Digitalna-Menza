@@ -13,17 +13,32 @@
     dugme.addEventListener('click', function () {
       const polje = document.getElementById(dugme.dataset.za);
       const max = parseInt(polje.max, 10);
-      const nova = (parseInt(polje.value, 10) || 0) + parseInt(dugme.dataset.korak, 10);
+      const najmanje = parseInt(polje.dataset.najmanje, 10) || 1;
+      const korak = parseInt(dugme.dataset.korak, 10);
+      let nova = (parseInt(polje.value, 10) || 0) + korak;
+      // Između 0 (vrsta se ne kupuje) i najmanje količine nema dozvoljenih vrednosti, pa se preskaču
+      if (nova > 0 && nova < najmanje) {
+        nova = korak > 0 ? najmanje : 0;
+      }
       polje.value = Math.min(max, Math.max(0, nova));
       osvezi();
     });
   });
+
+  // Količina manja od najmanje dozvoljene zaustavlja slanje forme uz poruku pregledača
+  function proveriNajmanje(polje) {
+    const kolicina = parseInt(polje.value, 10) || 0;
+    const najmanje = parseInt(polje.dataset.najmanje, 10) || 1;
+    polje.setCustomValidity(kolicina > 0 && kolicina < najmanje
+      ? polje.dataset.naziv + ': najmanje ' + najmanje + ' (ili 0 ako se ne kupuje).' : '');
+  }
 
   function osvezi() {
     let ukupno = 0;
     const lista = document.getElementById('pregledStavke');
     lista.textContent = '';
     polja.forEach(function (polje) {
+      proveriNajmanje(polje);
       const kolicina = Math.max(0, parseInt(polje.value, 10) || 0);
       const cena = parseFloat(polje.dataset.cena);
       const iznos = kolicina * cena;

@@ -144,17 +144,27 @@ try {
 
     // ---------- Kupovina obroka ----------
     echo PHP_EOL . 'Kupovina obroka' . PHP_EOL;
-    $repo->kupiObroke($karticaId, $sledeciMesec, [2 => ['kolicina' => 10, 'cena' => $cenaRucka]], 31, 'Test: 10 ručkova');
+    $repo->kupiObroke($karticaId, $sledeciMesec, [2 => ['kolicina' => 10, 'cena' => $cenaRucka]], 31, TipObroka::NAJMANJE_DO_20, 'Test: 10 ručkova');
     proveriStanje($karticaId, 6000 - 10 * $cenaRucka, 'posle kupovine 10 ručkova');
     $stanjePosleKupovine = 6000 - 10 * $cenaRucka;
 
     ocekujGresku('kupovina skuplja od stanja', function () use ($repo, $karticaId, $sledeciMesec) {
-        $repo->kupiObroke($karticaId, $sledeciMesec, [1 => ['kolicina' => 1, 'cena' => 100000]], 31, 'Test: preskupo');
+        $repo->kupiObroke($karticaId, $sledeciMesec, [1 => ['kolicina' => 10, 'cena' => 100000]], 31, TipObroka::NAJMANJE_DO_20, 'Test: preskupo');
     });
     ocekujGresku('kupovina preko ograničenja za mesec', function () use ($repo, $karticaId, $sledeciMesec, $cenaRucka) {
-        $repo->kupiObroke($karticaId, $sledeciMesec, [2 => ['kolicina' => 25, 'cena' => $cenaRucka]], 31, 'Test: previše');
+        $repo->kupiObroke($karticaId, $sledeciMesec, [2 => ['kolicina' => 25, 'cena' => $cenaRucka]], 31, TipObroka::NAJMANJE_DO_20, 'Test: previše');
+    });
+    ocekujGresku('kupovina 5 ručkova za sledeći mesec (najmanje 10)', function () use ($repo, $karticaId, $sledeciMesec, $cenaRucka) {
+        $repo->kupiObroke($karticaId, $sledeciMesec, [2 => ['kolicina' => 5, 'cena' => $cenaRucka]], 31,
+            TipObroka::najmanjeZaKupovinu($sledeciMesec), 'Test: premalo');
     });
     proveriStanje($karticaId, $stanjePosleKupovine, 'odbijene kupovine ne menjaju stanje');
+
+    $dan20 = strtotime('2026-11-20 23:59:59');
+    $dan21 = strtotime('2026-11-21 00:00:00');
+    proveri('najmanje za kupovinu: 20. u mesecu 10', TipObroka::najmanjeZaKupovinu('2026-11-01', $dan20) === 10);
+    proveri('najmanje za kupovinu: 21. u mesecu 1', TipObroka::najmanjeZaKupovinu('2026-11-01', $dan21) === 1);
+    proveri('najmanje za kupovinu: za sledeći mesec 10 i posle 21.', TipObroka::najmanjeZaKupovinu('2026-12-01', $dan21) === 10);
 
     // ---------- Refundacija ----------
     echo PHP_EOL . 'Refundacija uplate' . PHP_EOL;
@@ -179,6 +189,11 @@ try {
     });
     proveriStanje($karticaId, $stanjePosleStanarine, 'posle odbijenog plaćanja');
 
+    // Najmanje 10 obroka po kupovini × cena za samofinansirajuće – treba više novca na kartici
+    $repo->uplati($karticaId, 20000, 'platna_kartica', 'Test: dopuna 20000');
+    $stanjePosleStanarine += 20000;
+    proveriStanje($karticaId, $stanjePosleStanarine, 'posle uplate 20000');
+
     // ---------- Cene za samofinansirajuće ----------
     echo PHP_EOL . 'Cene za samofinansirajuće: faktor' . PHP_EOL;
     $conn->query("UPDATE studenti SET finansiranje = 'samofinansiranje' WHERE id = " . (int)$studentId);
@@ -194,18 +209,18 @@ try {
     $cenaF3 = Cenovnik::ucitaj(true)->cenaZa($sf, 1);
     proveri('faktor 3: doručak za samofinansirajuće = 3 × budžetska (' . $cenaF3 . ')', abs($cenaF3 - 3 * $budzetske[1]) < 0.005);
     proveri('faktor 3: student na budžetu plaća budžetsku cenu', abs(Cenovnik::ucitaj()->cenaZa($budzetski, 1) - $budzetske[1]) < 0.005);
-    $txF3 = $repo->kupiObroke($karticaId, $sledeciMesec, [1 => ['kolicina' => 2, 'cena' => $cenaF3]], 31, 'Test: 2 doručka, faktor 3', 2 * $cenaF3);
-    $stanjeSf = $stanjePosleStanarine - 2 * $cenaF3;
-    proveriStanje($karticaId, $stanjeSf, 'posle kupovine 2 doručka po faktoru 3');
+    $txF3 = $repo->kupiObroke($karticaId, $sledeciMesec, [1 => ['kolicina' => 10, 'cena' => $cenaF3]], 31, TipObroka::NAJMANJE_DO_20, 'Test: 10 doručaka, faktor 3', 10 * $cenaF3);
+    $stanjeSf = $stanjePosleStanarine - 10 * $cenaF3;
+    proveriStanje($karticaId, $stanjeSf, 'posle kupovine 10 doručaka po faktoru 3');
 
     Cenovnik::sacuvaj('faktor', 2.5, $budzetske, []);
     $cenaF25 = Cenovnik::ucitaj(true)->cenaZa($sf, 1);
     proveri('faktor 2,5: nova cena doručka = 2,5 × budžetska (' . $cenaF25 . ')', abs($cenaF25 - round(2.5 * $budzetske[1], 2)) < 0.005);
     proveri('promena faktora ne menja ranije kupljene obroke (' . cenaUPaketu($txF3) . ')', abs(cenaUPaketu($txF3) - $cenaF3) < 0.005);
-    $txF25 = $repo->kupiObroke($karticaId, $sledeciMesec, [1 => ['kolicina' => 1, 'cena' => $cenaF25]], 31, 'Test: 1 doručak, faktor 2,5', $cenaF25);
+    $txF25 = $repo->kupiObroke($karticaId, $sledeciMesec, [1 => ['kolicina' => 10, 'cena' => $cenaF25]], 31, TipObroka::NAJMANJE_DO_20, 'Test: 10 doručaka, faktor 2,5', 10 * $cenaF25);
     proveri('nova kupovina plaća novu cenu (' . cenaUPaketu($txF25) . ')', abs(cenaUPaketu($txF25) - $cenaF25) < 0.005);
-    $stanjeSf -= $cenaF25;
-    proveriStanje($karticaId, $stanjeSf, 'posle kupovine 1 doručka po faktoru 2,5');
+    $stanjeSf -= 10 * $cenaF25;
+    proveriStanje($karticaId, $stanjeSf, 'posle kupovine još 10 doručaka po faktoru 2,5');
 
     echo PHP_EOL . 'Cene za samofinansirajuće: ručno' . PHP_EOL;
     $rucne = [1 => $budzetske[1] + 100, 2 => $budzetske[2] + 200, 3 => $budzetske[3] + 150];
@@ -213,10 +228,10 @@ try {
     $cenaRucno = Cenovnik::ucitaj(true)->cenaZa($sf, 3);
     proveri('ručno: večera za samofinansirajuće = ručna cena (' . $cenaRucno . ')', abs($cenaRucno - $rucne[3]) < 0.005);
     proveri('ručno: student na budžetu i dalje plaća budžetsku cenu', abs(Cenovnik::ucitaj()->cenaZa($budzetski, 3) - $budzetske[3]) < 0.005);
-    $txRucno = $repo->kupiObroke($karticaId, $sledeciMesec, [3 => ['kolicina' => 2, 'cena' => $cenaRucno]], 31, 'Test: 2 večere, ručno', 2 * $cenaRucno);
+    $txRucno = $repo->kupiObroke($karticaId, $sledeciMesec, [3 => ['kolicina' => 10, 'cena' => $cenaRucno]], 31, TipObroka::NAJMANJE_DO_20, 'Test: 10 večera, ručno', 10 * $cenaRucno);
     proveri('kupovina u ručnom režimu plaća ručnu cenu (' . cenaUPaketu($txRucno) . ')', abs(cenaUPaketu($txRucno) - $rucne[3]) < 0.005);
-    $stanjeSf -= 2 * $cenaRucno;
-    proveriStanje($karticaId, $stanjeSf, 'posle kupovine 2 večere po ručnoj ceni');
+    $stanjeSf -= 10 * $cenaRucno;
+    proveriStanje($karticaId, $stanjeSf, 'posle kupovine 10 večera po ručnoj ceni');
 
     Cenovnik::sacuvaj('faktor', 3, $budzetske, []);
     $posleVracanja = Cenovnik::ucitaj(true);
@@ -228,11 +243,11 @@ try {
     Cenovnik::sacuvaj('faktor', 4, $budzetske, []);              // administrator je u međuvremenu promenio faktor
     $trenutnaCena = Cenovnik::ucitaj(true)->cenaZa($sf, 3);
     try {
-        $repo->kupiObroke($karticaId, $sledeciMesec, [3 => ['kolicina' => 1, 'cena' => $trenutnaCena]], 31, 'Test: zastareo iznos', $videnaCena);
+        $repo->kupiObroke($karticaId, $sledeciMesec, [3 => ['kolicina' => 10, 'cena' => $trenutnaCena]], 31, TipObroka::NAJMANJE_DO_20, 'Test: zastareo iznos', 10 * $videnaCena);
         proveri('kupovina sa zastarelim iznosom – odbijeno', false);
     } catch (PromenjenaCenaException $e) {
         proveri('kupovina sa zastarelim iznosom – odbijeno („' . $e->getMessage() . '“, nov iznos ' . $e->noviIznos . ')',
-            abs($e->noviIznos - $trenutnaCena) < 0.005);
+            abs($e->noviIznos - 10 * $trenutnaCena) < 0.005);
     }
     proveriStanje($karticaId, $stanjeSf, 'odbijena kupovina sa zastarelim iznosom ne menja stanje');
     $stanjePosleStanarine = $stanjeSf;
@@ -248,7 +263,7 @@ try {
     $statusBlokirane = $conn->query('SELECT status FROM transakcije WHERE id = ' . (int)$ipsBlokirana)->fetch_row()[0];
     proveri('IPS uplata na blokiranu karticu dobija status odbijeno (jeste ' . $statusBlokirane . ')', $statusBlokirane === 'odbijeno');
     ocekujGresku('kupovina sa blokirane kartice', function () use ($repo, $karticaId, $sledeciMesec, $cenaRucka) {
-        $repo->kupiObroke($karticaId, $sledeciMesec, [2 => ['kolicina' => 1, 'cena' => $cenaRucka]], 31, 'Test: blokirana');
+        $repo->kupiObroke($karticaId, $sledeciMesec, [2 => ['kolicina' => 10, 'cena' => $cenaRucka]], 31, TipObroka::NAJMANJE_DO_20, 'Test: blokirana');
     });
     proveriStanje($karticaId, $stanjePosleStanarine, 'blokirana kartica: stanje se ne menja');
 } catch (Throwable $e) {

@@ -144,8 +144,8 @@ $izgledObroka = [
                   <?php $stavke = $jelovnikDanas[$menza['id']][$tip->id] ?? []; ?>
                   <div class="meal-row">
                     <div class="meal-time">
-                      <strong><?php echo htmlspecialchars($tip->naziv); ?></strong>
-                      <span><?php echo $tip->radnoVreme(); ?></span>
+                      <strong><?php echo htmlspecialchars($obrociDanas[(int)$tip->id]['naziv']); ?></strong>
+                      <span><?php echo htmlspecialchars($obrociDanas[(int)$tip->id]['vreme']); ?></span>
                     </div>
                     <ul class="meal-items">
                       <?php foreach ($stavke as $stavka): ?>

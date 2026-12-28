@@ -52,6 +52,7 @@ pa se pravi podaci platnih kartica nigde ne obrađuju.
 | IPS uplata | ne menja stanje dok je banka ne potvrdi; posle 30 minuta bez potvrde dobija status „isteklo“ | `TransakcijaRepository::potvrdiUplatu()`, `oznaciIstekleUplate()` |
 | Refundacija | samo sopstvena uplata, u roku od 60 minuta i dok se posle nje ništa nije platilo | `TransakcijaRepository::refundirajUplatu()` |
 | Zaključavanje sobe pri dodeli | dodela sobe je jedna transakcija: zaključaju se red studenta pa red sobe (`SELECT … FOR UPDATE`), pa se tek onda proverava da student nema aktivan ugovor i da soba ima slobodan krevet; drugi administrator koji u isto vreme dodeljuje isti krevet čeka i dobija „soba je popunjena“ (provereno sa dve istovremene sesije); raskid ugovora i brisanje budućih neplaćenih zaduženja su takođe jedna transakcija | `SmestajRepository::dodeliSobu()`, `raskiniUgovor()`, `admin_smestaj.php` |
+| Količina pri kupovini | najmanje 10 obroka iste vrste do 20. u mesecu i najviše koliko dana ima mesec proveravaju se ponovo u transakciji, posle zaključavanja kartice | `TransakcijaRepository::kupiObroke()`, `TipObroka::najmanjeZaKupovinu()` |
 | Cena samo na jednom mestu | cena obroka za studenta (budžet, samofinansiranje po faktoru ili ručno) računa se samo u `Cenovnik`; promena cena (način, faktor, budžetske i ručne cene) se čuva u jednoj transakciji baze i upisuje u dnevnik | `src/Cenovnik.php`, `admin_jelovnik.php` |
 | Zaštita kupovine od promene cene | forma šalje iznos koji je student video; server ponovo računa iznos po trenutnim cenama i ako se razlikuje (admin je u međuvremenu promenio cene) ništa ne naplaćuje i prikazuje nove cene; iznos iz pregledača služi samo za poređenje, nikad za naplatu | `kupovina.php`, `TransakcijaRepository::kupiObroke()`, `src/PromenjenaCenaException.php` |
 
@@ -60,8 +61,9 @@ pa se pravi podaci platnih kartica nigde ne obrađuju.
 | Mera | Kako radi | Gde |
 | --- | --- | --- |
 | Potpisan bon | QR sadrži karticu, obrok i vreme, potpisane HMAC-SHA256 ključem iz `config.local.php`; bez ključa bon ne može da se napravi | `src/Bon.php` |
-| Kratko važenje | bon važi 120 s i osvežava se na 60 s, pa snimak ekrana brzo prestaje da važi | `Bon::VAZI_SEKUNDI` |
-| Ponovna provera pri izdavanju | kasa u transakciji, sa zaključanom karticom, ponovo proverava: aktivna kartica, kategorija, radno vreme, jedan obrok iste vrste dnevno, preostali obroci – dve kase ne mogu da izdaju isti poslednji obrok | `src/Kasa.php` |
+| Kratko važenje | bon važi 20 s i osvežava se na 15 s, pa snimak ekrana brzo prestaje da važi | `Bon::VAZI_SEKUNDI`, `js/bon_qr.js` |
+| Jednokratan bon | pri izdavanju se potpis bona upisuje u `iskorisceni_obroci.bon_kljuc`; isti bon drugi put se odbija i upisuje u dnevnik, a `UNIQUE` indeks je druga zaštita ako dve kase skeniraju isti bon u istom trenutku; student posle korišćenja mora sam da zatraži novi bon | `src/Kasa.php`, `db/schema.sql`, `obroci.php` |
+| Ponovna provera pri izdavanju | kasa u transakciji, sa zaključanom karticom, ponovo proverava: aktivna kartica, kategorija, radno vreme (vikendom večera kao lanč paket u vreme ručka), neiskorišćen bon, preostali obroci – dve kase ne mogu da izdaju isti poslednji obrok | `src/Kasa.php` |
 
 ## 6. Server i greške
 

@@ -119,6 +119,13 @@ $poslednjaNaStrani = ($strana - 1) * $poStrani + count($transakcije);
       <?php endforeach; ?>
     </div>
 
+    <?php if ($isteklo !== null): ?>
+      <div class="note-box mb-3 mb-lg-4">
+        <?php echo ikonica('info'); ?>
+        <p><?php echo htmlspecialchars(Format::istekliObroci($isteklo['mesec'], $isteklo['broj'])); ?>. Obroci važe do kraja meseca i novac se ne vraća.</p>
+      </div>
+    <?php endif; ?>
+
     <!-- TABELA -->
     <section class="panel tx-panel">
       <?php if (empty($transakcije)): ?>

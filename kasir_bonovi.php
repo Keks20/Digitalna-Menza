@@ -16,8 +16,9 @@
  *   $menza            array           menza u kojoj kasa radi (isti oblik)
  *   $tipovi           TipObroka[]
  *   $trenutniObrok    TipObroka|null  obrok koji se sada služi (null = van radnog vremena)
+ *   $vikend           bool            subota ili nedelja – večera se izdaje kao lanč paket, u vreme ručka
  *   $rezultat         array|null      poslednja provera, prikazuje se jednom:
- *                                     ['ishod' => 'moze'|'izdato'|'vec_izdato'|'odbijeno', 'razlog' => '...',
+ *                                     ['ishod' => 'moze'|'izdato'|'odbijeno', 'razlog' => '...',
  *                                      'student' => 'Marko Marković', 'broj_kartice' => '001234567890', 'obrok' => 'Ručak',
  *                                      'kupljeno' => 10, 'preostalo_posle' => 6, 'skenirano' => '12:41:08']
  *                                     'moze' = čeka potvrdu kasira (dugme "Potvrdi izdavanje")
@@ -28,7 +29,7 @@
  *
  * Imena polja (POST): akcija, csrf_token, bon, broj_kartice, tip_obroka; izbor menze je GET ?menza=<id>
  * Svaki pokušaj na kasi se upisuje u dnevnik akcija (akcija 'kasa'): izdat obrok (u istoj transakciji sa izdavanjem),
- * odbijeno izdavanje sa razlogom (blokirana kartica, van radnog vremena, već izdat, nema obroka, nepoznat QR kod),
+ * odbijeno izdavanje sa razlogom (blokirana kartica, van radnog vremena, iskorišćen bon, nema obroka, nepoznat QR kod),
  * istekao CSRF token, nepoznata akcija i promena menze. Tekst QR bona se ne upisuje.
  */
 $dozvoljeneUloge = ['kasir', 'admin'];
@@ -94,14 +95,15 @@ function zabeleziOdbijeno(AdminDnevnikRepository $dnevnik, Admin $admin, array $
         . ($ko !== '' ? ', ' . $ko : '') . ', ' . $menza . ': ' . ($rezultat['razlog'] ?? 'nepoznat razlog'));
 }
 
-/** Posle provere: ako može, čeka se potvrda kasira; ako ne može, odmah u spisak skeniranja */
-function posleProvere(array &$stanjeKase, array $rezultat): void
+/** Posle provere: ako može, čeka se potvrda kasira (uz ključ skeniranog bona); ako ne može, odmah u spisak skeniranja */
+function posleProvere(array &$stanjeKase, array $rezultat, ?string $bonKljuc = null): void
 {
     $rezultat['skenirano'] = date('H:i:s');
     if ($rezultat['ishod'] === 'moze') {
         $stanjeKase['provera'] = [
             'kartica_id' => $rezultat['kartica_id'],
             'tip_obroka_id' => $rezultat['tip_obroka_id'],
+            'bon_kljuc' => $bonKljuc,
             'vreme' => time(),
         ];
     } else {
@@ -123,14 +125,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $bon = Bon::proveri((string)($_POST['bon'] ?? ''));
         $rezultatProvere = !$bon['ispravan']
             ? ['ishod' => 'odbijeno', 'razlog' => 'Nepoznat ili neispravan QR kod (' . $bon['greska'] . ')']
-            : $kasa->proveri($bon['kartica_id'], $bon['tip_obroka_id']);
+            : $kasa->proveri($bon['kartica_id'], $bon['tip_obroka_id'], $bon['kljuc']);
         if ($rezultatProvere['ishod'] !== 'moze') {
             zabeleziOdbijeno($dnevnik, $admin, $rezultatProvere, $menza['naziv']);
         }
         if (!$bon['ispravan']) {
             $rezultatProvere['razlog'] = $bon['greska'];
         }
-        posleProvere($stanjeKase, $rezultatProvere);
+        posleProvere($stanjeKase, $rezultatProvere, $bon['kljuc'] ?? null);
 
     } elseif ($akcija === 'kartica') {
         // Rezervni put kad kamera ne radi: broj kartice + obrok (podrazumevano onaj koji se sada služi)
@@ -156,8 +158,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $dnevnik->odbijeno($admin, 'kasa', 'Odbijeno izdavanje, ' . $menza['naziv'] . ': provera je istekla ili nije urađena.');
             $stanjeKase['rezultat'] = ['ishod' => 'odbijeno', 'razlog' => 'Provera je istekla – skeniraj bon ponovo.', 'skenirano' => date('H:i:s')];
         } else {
-            // Izdavanje i zapis u dnevniku u istoj transakciji; odbijeno (npr. u međuvremenu izdat) se upisuje posebno
-            $rezultat = $kasa->izdaj($provera['kartica_id'], $provera['tip_obroka_id'], (int)$menza['id'], $adminId, null,
+            // Izdavanje i zapis u dnevniku u istoj transakciji; odbijeno (npr. bon u međuvremenu iskorišćen) se upisuje posebno
+            $rezultat = $kasa->izdaj($provera['kartica_id'], $provera['tip_obroka_id'], (int)$menza['id'], $adminId, $provera['bon_kljuc'] ?? null, null,
                 $dnevnik->zapis($admin, 'kasa', fn($r) => 'Izdat obrok – ' . mb_strtolower($r['obrok']) . ', ' . $r['student'] . ' ('
                     . Format::brojKartice((string)$r['broj_kartice']) . '), ' . $menza['naziv'] . '; preostalo ' . (int)$r['preostalo_posle'] . '.'));
             if ($rezultat['ishod'] !== 'izdato') {
@@ -193,6 +195,7 @@ if ($rezultat !== null && $rezultat['ishod'] === 'moze'
     $stanjeKase['provera'] = null;
 }
 
+$vikend = TipObroka::jeVikend();
 $danasBrojevi = $kasa->danasUMenzi((int)$menza['id']);
 $skeniranja = $stanjeKase['skeniranja'];
 $csrfToken = $adminAuth->generateCsrfToken();

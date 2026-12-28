@@ -21,8 +21,12 @@
  * (administrator je u međuvremenu promenio cene), ništa se ne naplaćuje i stranica prikazuje nove cene.
  * Iznos iz pregledača se koristi samo za to poređenje, nikad za naplatu.
  *
- * Ograničenje: najviše jedan obrok svake vrste po danu. Za tekući mesec to znači
- * najviše onoliko koliko je ostalo dana (računajući danas), umanjeno za već kupljene a neiskorišćene.
+ * Najviše: jedan obrok iste vrste po preostalom danu u mesecu – za tekući mesec onoliko koliko je ostalo dana
+ * (računajući danas), umanjeno za već kupljene a neiskorišćene.
+ * Najmanje: do 20. u mesecu 10 obroka po vrsti, od 21. pojedinačno; za sledeći mesec uvek 10
+ * (TipObroka::najmanjeZaKupovinu()). Vrsta sa količinom 0 se ne kupuje. Kad do gornje granice nema mesta
+ * za najmanju količinu, polje te vrste je zaključano.
+ * Neiskorišćeni obroci propadaju na kraju meseca.
  *
  * Prikaz dobija:
  *   $student      Student         nazivKategorije(), samoRucak(), jeSamofinansirajuci()
@@ -33,10 +37,14 @@
  *   $nazivMeseca  string          npr. 'Novembar 2026'
  *   $vaziDo       string          npr. '30.11.2026.'
  *   $obroci       array           po tipu obroka: [['tip' => TipObroka, 'cena' => 120.0, 'dozvoljen' => true,
- *                                 'kupljeno' => 10, 'preostalo' => 7, 'maks' => 18], ...]
+ *                                 'kupljeno' => 10, 'preostalo' => 7, 'maks' => 18, 'najmanje' => 10,
+ *                                 'zakljucan' => false, 'napomena' => ''], ...]
  *                                 cena = cena jednog obroka za ovog studenta (ne osnovna cena iz tipa)
  *                                 dozvoljen = false kad kategorija studenta nema pravo na taj obrok (tada je maks = 0)
  *                                 maks = koliko još sme da se kupi za izabrani mesec
+ *                                 najmanje = najmanja količina kad se ta vrsta kupuje (10 ili 1)
+ *                                 zakljucan = true kad je maks < najmanje (ništa ne može da se kupi), razlog je u napomena
+ *   $opisNajmanje string          'najmanje 10 do 20. u mesecu' | 'od 21. pojedinačno' | 'najmanje 10' (sledeći mesec)
  *   $forma        array           ['kolicine' => [tip_id => broj]] – broj u polju (posle greške ostaje uneto)
  *   $menze        array           [['id', 'naziv', ...], ...] (za napomenu gde važe obroci)
  *   $poruka       array|null      ['tip' => 'success'|'danger', 'tekst' => '...']
@@ -51,6 +59,7 @@ require_once __DIR__ . '/src/KarticaRepository.php';
 require_once __DIR__ . '/src/TransakcijaRepository.php';
 require_once __DIR__ . '/src/KupljeniObrokRepository.php';
 require_once __DIR__ . '/src/Cenovnik.php';
+require_once __DIR__ . '/src/TipObroka.php';
 require_once __DIR__ . '/src/MenzaRepository.php';
 require_once __DIR__ . '/src/Poruka.php';
 require_once __DIR__ . '/src/Format.php';
@@ -86,8 +95,28 @@ $kupljeniRepo = new KupljeniObrokRepository();
 $danaUMesecu = (int)date('t', strtotime($mesec));
 $ostaloDana = $mesec === $tekuci ? $danaUMesecu - (int)date('j') + 1 : $danaUMesecu;
 
-/** Po tipu obroka: kupljeno, preostalo i koliko još sme da se kupi */
-function obrociZaKupovinu(Student $student, Cenovnik $cenovnik, array $tipovi, array $stanje, int $danaUMesecu, int $ostaloDana): array
+// Najmanja količina po vrsti obroka za izabrani mesec
+$najmanje = TipObroka::najmanjeZaKupovinu($mesec);
+if ($mesec !== $tekuci) {
+    $opisNajmanje = 'najmanje ' . $najmanje;
+} elseif ($najmanje > 1) {
+    $opisNajmanje = 'najmanje ' . $najmanje . ' do ' . TipObroka::GRANICNI_DAN . '. u mesecu';
+} else {
+    $opisNajmanje = 'od ' . (TipObroka::GRANICNI_DAN + 1) . '. pojedinačno';
+}
+
+/** Zašto vrsta obroka ne može da se kupi kad do gornje granice nema mesta za najmanju količinu */
+function razlogZakljucanog(string $mesec, bool $tekuciMesec, int $najmanje, int $maks): string
+{
+    if ($tekuciMesec) {
+        return 'Za ' . Format::mesecGodina($mesec) . ' se do ' . TipObroka::GRANICNI_DAN . '. kupuje najmanje ' . $najmanje
+            . ', a možeš još najviše ' . $maks . ' – pojedinačna kupovina je moguća od ' . (TipObroka::GRANICNI_DAN + 1) . '.';
+    }
+    return 'Za ' . Format::mesecGodina($mesec) . ' se kupuje najmanje ' . $najmanje . ', a može da se kupi još najviše ' . $maks . '.';
+}
+
+/** Po tipu obroka: kupljeno, preostalo, koliko još sme i koliko najmanje mora da se kupi */
+function obrociZaKupovinu(Student $student, Cenovnik $cenovnik, array $tipovi, array $stanje, int $danaUMesecu, int $ostaloDana, int $najmanje, string $mesec, bool $tekuciMesec): array
 {
     $poTipu = array_column($stanje, null, 'tip_obroka_id');
     $obroci = [];
@@ -96,24 +125,30 @@ function obrociZaKupovinu(Student $student, Cenovnik $cenovnik, array $tipovi, a
         $preostalo = (int)($poTipu[$tip->id]['preostalo'] ?? 0);
         $dozvoljen = $student->smeDaKupi((int)$tip->id);
         $maks = $dozvoljen ? min($danaUMesecu - $kupljeno, $ostaloDana - $preostalo) : 0;
+        $maks = max(0, $maks);
+        $zakljucan = $maks < $najmanje;
         $obroci[$tip->id] = [
             'tip' => $tip,
             'cena' => $cenovnik->cenaZa($student, (int)$tip->id),
             'dozvoljen' => $dozvoljen,
             'kupljeno' => $kupljeno,
             'preostalo' => $preostalo,
-            'maks' => max(0, $maks),
+            'maks' => $maks,
+            'najmanje' => $najmanje,
+            'zakljucan' => $zakljucan,
+            'napomena' => $zakljucan && $maks > 0 ? razlogZakljucanog($mesec, $tekuciMesec, $najmanje, $maks) : '',
         ];
     }
     return $obroci;
 }
 
-$obroci = obrociZaKupovinu($student, $cenovnik, $tipovi, $kupljeniRepo->stanjeZaMesec($karticaId, $mesec), $danaUMesecu, $ostaloDana);
+$obroci = obrociZaKupovinu($student, $cenovnik, $tipovi, $kupljeniRepo->stanjeZaMesec($karticaId, $mesec), $danaUMesecu, $ostaloDana,
+    $najmanje, $mesec, $mesec === $tekuci);
 
-// Podrazumevano po 10 od svakog obroka (ili manje ako ne sme više)
+// Podrazumevano po 10 od svakog obroka (ili manje ako ne sme više); zaključana vrsta je 0, da ne bi smetala kupovini ostalih
 $forma = ['kolicine' => []];
 foreach ($obroci as $tipId => $o) {
-    $forma['kolicine'][$tipId] = min(PODRAZUMEVANO_OBROKA, $o['maks']);
+    $forma['kolicine'][$tipId] = $o['zakljucan'] ? 0 : min(PODRAZUMEVANO_OBROKA, $o['maks']);
 }
 $greske = [];
 
@@ -123,7 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'kupi'
 
     foreach ($obroci as $tipId => $o) {
         $vrednost = trim((string)($unete[$tipId] ?? '0'));
-        $forma['kolicine'][$tipId] = $vrednost;
+        $forma['kolicine'][$tipId] = $o['zakljucan'] ? '0' : $vrednost;
 
         if (!ctype_digit($vrednost)) {
             $greske[] = $o['tip']->naziv . ': broj obroka mora biti ceo broj.';
@@ -132,6 +167,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'kupi'
         $kolicina = (int)$vrednost;
         if ($kolicina > 0 && !$o['dozvoljen']) {
             $greske[] = $o['tip']->naziv . ': studenti koji žive u Kragujevcu mogu da kupe samo ručak.';
+            continue;
+        }
+        if ($kolicina > 0 && $o['napomena'] !== '') {
+            $greske[] = $o['tip']->naziv . ': ' . lcfirst($o['napomena']);
+            continue;
+        }
+        if ($kolicina > 0 && $kolicina < $o['najmanje'] && $o['maks'] > 0) {
+            $greske[] = $o['tip']->naziv . ': ' . ($mesec === $tekuci
+                ? 'do ' . TipObroka::GRANICNI_DAN . '. u mesecu kupuje se najmanje ' . $o['najmanje'] . '.'
+                : 'za ' . Format::mesecGodina($mesec) . ' kupuje se najmanje ' . $o['najmanje'] . '.');
             continue;
         }
         if ($kolicina > $o['maks']) {
@@ -176,7 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['akcija'] ?? '') === 'kupi'
         $opis = 'Kupovina obroka za ' . Format::mesecGodina($mesec) . ' (' . implode(' + ', $brojevi) . ')';
 
         try {
-            $transakcijaId = (new TransakcijaRepository())->kupiObroke($karticaId, $mesec, $stavke, $danaUMesecu, $opis, $prikazanIznos);
+            $transakcijaId = (new TransakcijaRepository())->kupiObroke($karticaId, $mesec, $stavke, $danaUMesecu, $najmanje, $opis, $prikazanIznos);
 
             $ukupno = 0.0;
             foreach ($stavke as $stavka) {
