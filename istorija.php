@@ -25,6 +25,8 @@
  *   $greska        string          poruka kad je period pogrešno unet ('' ako je sve u redu)
  *   $refundabilne  array           [id uplate => rok '2026-11-13 15:42:10'] – uplate koje još mogu da se refundiraju;
  *                                  uz njih ide forma: POST na refundacija.php (id, nazad=istorija, csrf_token)
+ *   $isteklo       array|null      neiskorišćeni obroci prošlog meseca ['mesec' => '2026-11-01', 'broj' => 5];
+ *                                  null kad ih nema ili kad filter ne obuhvata obroke i kraj tog meseca
  *   $poruka        array|null      ['tip' => 'success'|'danger', 'tekst' => '...'] posle refundacije
  *   $csrfToken     string
  *   istorijaUrl([...])             funkcija – link sa trenutnim filterom i izmenama, npr. istorijaUrl(['strana' => 2])
@@ -35,6 +37,7 @@ require_once __DIR__ . '/includes/provera_prijave.php';
 require_once __DIR__ . '/src/StudentRepository.php';
 require_once __DIR__ . '/src/KarticaRepository.php';
 require_once __DIR__ . '/src/TransakcijaRepository.php';
+require_once __DIR__ . '/src/KupljeniObrokRepository.php';
 require_once __DIR__ . '/src/Poruka.php';
 require_once __DIR__ . '/src/Format.php';
 require_once __DIR__ . '/src/CsvIzvoz.php';
@@ -127,6 +130,16 @@ if ($stampa) {
 $zbirovi = $transakcijaRepo->zbirPoTipu($karticaId, $od, $do);
 $student = (new StudentRepository())->read($studentId);
 $kartica = (new KarticaRepository())->read($karticaId);
+
+// Obroci prošlog meseca su istekli njegovog poslednjeg dana – podatak se prikazuje kad je taj dan u izabranom periodu
+$isteklo = null;
+if ($tip === '' || $tip === 'obroci') {
+    $isteklo = (new KupljeniObrokRepository())->istekloProslogMeseca($karticaId);
+    $istekloDana = date('Y-m-t', strtotime($isteklo['mesec']));
+    if ($isteklo['broj'] === 0 || $istekloDana < $od || $istekloDana > $do) {
+        $isteklo = null;
+    }
+}
 
 // U štampi nema dugmadi, pa ni refundacije
 $refundabilne = $stampa ? [] : $transakcijaRepo->refundabilneUplate($karticaId);

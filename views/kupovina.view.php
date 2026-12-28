@@ -3,6 +3,7 @@
  * PRIKAZ: kupovina obroka (izgled po Figmi – ekran "Kupovina obroka").
  *
  * Spisak promenljivih i imena polja forme su na vrhu kupovina.php.
+ * Polje količine ima min="0" (vrsta se ne kupuje), a najmanja količina je u data-najmanje – proverava je js/kupovina.js.
  * Iznosi u pregledu se računaju u pregledaču samo za prikaz – server sve ponovo računa.
  * Samo prikaz, bez upita u bazu; tekst iz baze se ispisuje kroz htmlspecialchars().
  */
@@ -80,7 +81,7 @@ $naziviMenzi = array_map(fn($m) => preg_replace('/^Menza\s+/u', '', $m['naziv'])
             <?php foreach ($obroci as $tipId => $o): ?>
               <?php
                 $izgled = $izgledObroka[(int)$tipId] ?? ['ikonica' => 'solja', 'boja' => 'tint-blue'];
-                $nema = $o['maks'] === 0;
+                $nema = $o['zakljucan'];
               ?>
               <div class="buy-row d-flex flex-wrap align-items-center<?php echo $nema ? ' is-full' : ''; ?><?php echo !$o['dozvoljen'] ? ' is-locked' : ''; ?>">
                 <span class="tint-box tint-box-lg <?php echo $izgled['boja']; ?>"><?php echo ikonica($izgled['ikonica']); ?></span>
@@ -94,8 +95,15 @@ $naziviMenzi = array_map(fn($m) => preg_replace('/^Menza\s+/u', '', $m['naziv'])
                   <?php elseif ($o['kupljeno'] > 0 || $nema): ?>
                     <div class="buy-meta">
                       <?php if ($o['kupljeno'] > 0): ?>već kupljeno <?php echo $o['kupljeno']; ?> · <?php endif; ?>
-                      <?php echo $nema ? 'za ovaj mesec više ne može' : 'najviše još ' . $o['maks']; ?>
+                      <?php if ($o['napomena'] !== ''): ?>
+                        <?php echo htmlspecialchars($o['napomena']); ?>
+                      <?php else: ?>
+                        <?php echo $nema ? 'za ovaj mesec više ne može' : 'najviše još ' . $o['maks']; ?>
+                      <?php endif; ?>
                     </div>
+                  <?php endif; ?>
+                  <?php if (!$nema): ?>
+                    <div class="buy-meta" id="najmanje-<?php echo $tipId; ?>"><?php echo htmlspecialchars($opisNajmanje); ?></div>
                   <?php endif; ?>
                 </div>
 
@@ -104,9 +112,10 @@ $naziviMenzi = array_map(fn($m) => preg_replace('/^Menza\s+/u', '', $m['naziv'])
                           aria-label="Manje: <?php echo htmlspecialchars($o['tip']->naziv); ?>" <?php echo $nema ? 'disabled' : ''; ?>><?php echo ikonica('minus'); ?></button>
                   <input type="number" class="stepper-input" id="kolicina-<?php echo $tipId; ?>"
                          name="kolicina[<?php echo $tipId; ?>]" min="0" max="<?php echo $o['maks']; ?>" step="1" inputmode="numeric"
+                         data-najmanje="<?php echo (int)$o['najmanje']; ?>"
                          value="<?php echo htmlspecialchars((string)$forma['kolicine'][$tipId]); ?>"
                          data-cena="<?php echo $o['cena']; ?>" data-naziv="<?php echo htmlspecialchars($o['tip']->naziv); ?>"
-                         <?php echo $nema ? 'readonly' : ''; ?> />
+                         <?php echo $nema ? 'readonly' : 'aria-describedby="najmanje-' . (int)$tipId . '"'; ?> />
                   <button type="button" class="stepper-btn" data-korak="1" data-za="kolicina-<?php echo $tipId; ?>"
                           aria-label="Više: <?php echo htmlspecialchars($o['tip']->naziv); ?>" <?php echo $nema ? 'disabled' : ''; ?>><?php echo ikonica('plus'); ?></button>
                 </div>
@@ -119,7 +128,8 @@ $naziviMenzi = array_map(fn($m) => preg_replace('/^Menza\s+/u', '', $m['naziv'])
               <p>
                 Obroci kupljeni za <?php echo htmlspecialchars(lcfirst($nazivMeseca)); ?> važe do <?php echo $vaziDo; ?>
                 i mogu se iskoristiti u svakoj menzi (<?php echo htmlspecialchars(implode(', ', $naziviMenzi)); ?>).
-                Najviše jedan obrok svake vrste dnevno.
+                Kupljeni obroci važe do kraja meseca – neiskorišćeni propadaju.
+                Vikendom se umesto večere uz ručak dobija lanč paket.
               </p>
             </div>
           </section>

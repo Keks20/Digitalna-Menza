@@ -14,6 +14,8 @@
  *   $stanarina        SmestajZaduzenje|null  zaduženje za tekući mesec (null = nije u domu)
  *   $menze            array             [['id', 'naziv', 'adresa', ...], ...]
  *   $tipoviObroka     TipObroka[]       doručak, ručak, večera (naziv, cena, radnoVreme())
+ *   $obrociDanas      array             naziv i vreme obroka za danas (TipObroka::zaDan(), vikendom lanč paket umesto večere):
+ *                                       [tip_obroka_id => ['naziv' => 'Ručak', 'vreme' => '11:30–15:00'], ...]
  *   $jelovnikDanas    array             [menza_id => [tip_obroka_id => [StavkaJelovnika, ...]]]
  *
  * Obaveštenja se više ne prikazuju na početnoj – otvaraju se klikom na zvonce (views/delovi/korisnik.php).
@@ -39,6 +41,7 @@ $obroci = (new KupljeniObrokRepository())->stanjeZaMesec($karticaId, $tekuciMese
 $stanarina = (new SmestajRepository())->tekuceZaduzenje($studentId);
 $menze = (new MenzaRepository())->list();
 $tipoviObroka = (new TipObrokaRepository())->list();
+$obrociDanas = TipObroka::zaDan($tipoviObroka, $danas);
 
 $preostaloUkupno = array_sum(array_column($obroci, 'preostalo'));
 

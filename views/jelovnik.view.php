@@ -90,8 +90,8 @@ $izgledObroka = [
               <div class="meal-card-head d-flex align-items-center">
                 <span class="tint-box <?php echo $izgled['boja']; ?>"><?php echo ikonica($izgled['ikonica']); ?></span>
                 <div class="flex-fill">
-                  <h2 class="meal-name"><?php echo htmlspecialchars($tip->naziv); ?></h2>
-                  <p class="meal-hours"><?php echo $tip->radnoVreme(); ?></p>
+                  <h2 class="meal-name"><?php echo htmlspecialchars($obrociDana[(int)$tip->id]['naziv']); ?></h2>
+                  <p class="meal-hours"><?php echo htmlspecialchars($obrociDana[(int)$tip->id]['vreme']); ?></p>
                 </div>
                 <span class="meal-price"><?php echo Format::cena($ceneObroka[$tip->id]); ?></span>
               </div>

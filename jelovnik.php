@@ -17,6 +17,8 @@
  *   $nedeljaOpis        string       npr. "2–8. novembar 2026."
  *   $prethodnaNedeljaUrl, $sledecaNedeljaUrl  string  linkovi za strelice levo/desno
  *   $tipoviObroka       TipObroka[]  doručak, ručak, večera: naziv, radnoVreme()
+ *   $obrociDana         array        naziv i vreme obroka za izabrani dan (TipObroka::zaDan(), vikendom lanč paket umesto večere):
+ *                                    [tip_obroka_id => ['naziv' => 'Ručak', 'vreme' => '11:30–15:00'], ...]
  *   $ceneObroka         array        [tip_obroka_id => 120.0] – cena obroka za ovog studenta (src/Cenovnik.php, po kategoriji)
  *   $jelovnik           array        [tip_obroka_id => [StavkaJelovnika, ...]] za izabrani dan
  *   $imaJelovnika       bool         false = za taj dan još nije objavljen jelovnik
@@ -78,5 +80,6 @@ $sledecaNedeljaUrl = jelovnikUrl($izabranaMenzaId, Kalendar::pomeri($izabraniDan
 // ---------- Jelovnik za izabrani dan ----------
 $jelovnik = (new JelovnikRepository())->zaDan($izabranaMenzaId, $izabraniDan);
 $imaJelovnika = !empty($jelovnik);
+$obrociDana = TipObroka::zaDan($tipoviObroka, $izabraniDan);
 
 require __DIR__ . '/views/jelovnik.view.php';

@@ -40,23 +40,22 @@ class Statistika
     }
 
     /**
-     * Koliko obroka je tog dana moglo da se izda: za svakog studenta i svaku vrstu obroka
-     * po jedan, ako mu je na početku dana ostao bar jedan kupljen obrok te vrste za taj mesec.
+     * Koliko obroka je tog dana moglo da se izda: svi obroci kupljeni za taj mesec koji do početka dana
+     * nisu iskorišćeni (dnevnog ograničenja nema, student može da ih potroši i istog dana).
      */
     public function mogucihObroka(string $datum): int
     {
         $mesec = date('Y-m-01', strtotime($datum));
         $stmt = $this->conn->prepare(
-            'SELECT COUNT(*) AS broj
+            'SELECT COALESCE(SUM(GREATEST(0, p.kupljeno - (SELECT COUNT(*) FROM iskorisceni_obroci i
+                                                           WHERE i.kartica_id = p.kartica_id AND i.tip_obroka_id = p.tip_obroka_id
+                                                             AND i.iskorisceno >= ? AND i.iskorisceno < ?))), 0) AS broj
              FROM (SELECT kartica_id, tip_obroka_id, SUM(kolicina) AS kupljeno
                    FROM kupljeni_obroci
                    WHERE mesec = ?
-                   GROUP BY kartica_id, tip_obroka_id) p
-             WHERE p.kupljeno > (SELECT COUNT(*) FROM iskorisceni_obroci i
-                                 WHERE i.kartica_id = p.kartica_id AND i.tip_obroka_id = p.tip_obroka_id
-                                   AND i.iskorisceno >= ? AND i.iskorisceno < ?)'
+                   GROUP BY kartica_id, tip_obroka_id) p'
         );
-        $stmt->bind_param('sss', $mesec, $mesec, $datum);
+        $stmt->bind_param('sss', $mesec, $datum, $mesec);
         $stmt->execute();
         return (int)$stmt->get_result()->fetch_assoc()['broj'];
     }

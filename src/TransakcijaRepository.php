@@ -4,6 +4,7 @@ require_once __DIR__ . '/BaseRepository.php';
 require_once __DIR__ . '/Transakcija.php';
 require_once __DIR__ . '/Format.php';
 require_once __DIR__ . '/PromenjenaCenaException.php';
+require_once __DIR__ . '/TipObroka.php';
 
 /**
  * Evidencija novca.
@@ -532,14 +533,15 @@ class TransakcijaRepository extends BaseRepository
      *
      * $stavke: [tip_obroka_id => ['kolicina' => 10, 'cena' => 120.0], ...] – samo tipovi sa kolicinom > 0
      * $najviseUMesecu: koliko obroka jednog tipa sme da bude kupljeno za ceo mesec (broj dana u mesecu)
+     * $najmanje: najmanja dozvoljena količina po vrsti (TipObroka::najmanjeZaKupovinu(): 10 ili 1)
      * $prikazanIznos: ukupan iznos koji je student video na stranici (null = bez provere). Ako se razlikuje od
      *                 iznosa po cenama iz $stavke (trenutne cene), kupovina se odbija – cena je u međuvremenu promenjena.
      *                 Naplaćuje se uvek iznos iz $stavke, nikad $prikazanIznos.
      *
      * Vraća id transakcije. Baca RuntimeException sa porukom za studenta kad nema dovoljno novca,
-     * kad je kartica blokirana ili kad bi se prešlo ograničenje za mesec, a PromenjenaCenaException kad se cena promenila.
+     * kad je kartica blokirana ili kad je količina van dozvoljenih granica za mesec, a PromenjenaCenaException kad se cena promenila.
      */
-    public function kupiObroke(int $karticaId, string $mesec, array $stavke, int $najviseUMesecu, string $opis, ?float $prikazanIznos = null): int
+    public function kupiObroke(int $karticaId, string $mesec, array $stavke, int $najviseUMesecu, int $najmanje, string $opis, ?float $prikazanIznos = null): int
     {
         $ukupno = 0.0;
         foreach ($stavke as $stavka) {
@@ -567,6 +569,12 @@ class TransakcijaRepository extends BaseRepository
             if ((float)$kartica['stanje'] < $ukupno) {
                 throw new RuntimeException('Nema dovoljno novca na kartici. Potrebno je ' . Format::novac($ukupno)
                     . ', a na kartici je ' . Format::novac($kartica['stanje']) . '.');
+            }
+
+            foreach ($stavke as $stavka) {
+                if ($stavka['kolicina'] < $najmanje) {
+                    throw new RuntimeException('Do ' . TipObroka::GRANICNI_DAN . '. u mesecu kupuje se najmanje ' . $najmanje . ' obroka iste vrste.');
+                }
             }
 
             // Ograničenje po mesecu se proverava ponovo ovde, posle zaključavanja kartice

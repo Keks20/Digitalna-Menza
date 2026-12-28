@@ -11,7 +11,7 @@
  *   $prodatoDanas       int        prodatih obroka danas
  *   $prodatoPromena     float|null promena u odnosu na juče u %
  *   $izdatoDanas        int        izdatih obroka danas (sve menze)
- *   $mogucihDanas       int        koliko je obroka danas moglo da se izda (studenti koji imaju obrok)
+ *   $mogucihDanas       int        koliko je obroka danas moglo da se izda (neiskorišćeni obroci ovog meseca na početku dana)
  *   $procenatIzdatih    int|null   izdatoDanas / mogucihDanas u %, null kad nema mogućih
  *   $niskoStanje        int        aktivnih kartica sa stanjem ispod $pragStanja
  *   $pragStanja         float      500.0

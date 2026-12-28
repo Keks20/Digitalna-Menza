@@ -63,6 +63,12 @@
   height: 14px;
 }
 
+.bon-next {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
 /* ---------- Preostalo u mesecu ---------- */
 .left-row + .left-row {
   margin-top: 18px;
@@ -83,6 +89,12 @@
 .left-progress .progress-bar {
   background: var(--blue);
   border-radius: 99px;
+}
+
+/* "Novembar 2026: isteklo 5 neiskorišćenih obroka" */
+.expired-note {
+  color: var(--muted);
+  font-size: 13.5px;
 }
 
 /* ---------- Poslednja iskorišćenja ---------- */
