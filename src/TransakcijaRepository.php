@@ -533,7 +533,7 @@ class TransakcijaRepository extends BaseRepository
      *
      * $stavke: [tip_obroka_id => ['kolicina' => 10, 'cena' => 120.0], ...] – samo tipovi sa kolicinom > 0
      * $najviseUMesecu: koliko obroka jednog tipa sme da bude kupljeno za ceo mesec (broj dana u mesecu)
-     * $najmanje: najmanja dozvoljena količina po vrsti (TipObroka::najmanjeZaKupovinu(): 10 ili 1)
+     * $najmanje: najmanja dozvoljena količina po vrsti (TipObroka::najmanjeZaKupovinu(): 10 ili 1; 20. februara 9)
      * $prikazanIznos: ukupan iznos koji je student video na stranici (null = bez provere). Ako se razlikuje od
      *                 iznosa po cenama iz $stavke (trenutne cene), kupovina se odbija – cena je u međuvremenu promenjena.
      *                 Naplaćuje se uvek iznos iz $stavke, nikad $prikazanIznos.

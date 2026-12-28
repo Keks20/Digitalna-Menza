@@ -164,6 +164,9 @@ try {
     $dan21 = strtotime('2026-11-21 00:00:00');
     proveri('najmanje za kupovinu: 20. u mesecu 10', TipObroka::najmanjeZaKupovinu('2026-11-01', $dan20) === 10);
     proveri('najmanje za kupovinu: 21. u mesecu 1', TipObroka::najmanjeZaKupovinu('2026-11-01', $dan21) === 1);
+    proveri('najmanje za kupovinu: 19. februar (28 dana) 10', TipObroka::najmanjeZaKupovinu('2027-02-01', strtotime('2027-02-19 12:00')) === 10);
+    proveri('najmanje za kupovinu: 20. februar (28 dana) 9', TipObroka::najmanjeZaKupovinu('2027-02-01', strtotime('2027-02-20 12:00')) === 9);
+    proveri('najmanje za kupovinu: 20. februar prestupne godine 10', TipObroka::najmanjeZaKupovinu('2028-02-01', strtotime('2028-02-20 12:00')) === 10);
     proveri('najmanje za kupovinu: za sledeći mesec 10 i posle 21.', TipObroka::najmanjeZaKupovinu('2026-12-01', $dan21) === 10);
 
     // ---------- Refundacija ----------
